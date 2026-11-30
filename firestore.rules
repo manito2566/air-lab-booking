@@ -37,7 +37,19 @@ service cloud.firestore {
 
     match /assets/{assetId} {
       allow read: if isSignedIn();
-      allow write: if isStaffOrInstructor();
+      // Full asset records (name, category, qrCode, ...) are managed by
+      // staff/instructors. Any signed-in user may also update an asset's
+      // status/holder/booking fields directly, because the checkout/checkin
+      // flow runs those updates from the client inside a Firestore
+      // transaction (see src/lib/assets/api.ts) rather than a Cloud
+      // Function — rules alone can't require "this write came from a
+      // transaction", so this is intentionally a bit looser than ideal and
+      // should be tightened once that logic moves server-side.
+      allow create, delete: if isStaffOrInstructor();
+      allow update: if isStaffOrInstructor() ||
+        (isSignedIn() &&
+          request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(["status", "currentHolderId", "currentBookingId"]));
     }
 
     // Transactions are append-only audit records: created via validated client
