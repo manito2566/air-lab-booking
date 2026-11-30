@@ -18,9 +18,30 @@ service cloud.firestore {
       return isSignedIn() && role() in ["staff", "instructor"];
     }
 
+    function isStaff() {
+      return isSignedIn() && role() == "staff";
+    }
+
     match /users/{userId} {
       allow read: if isSignedIn();
-      allow write: if isSignedIn() && (request.auth.uid == userId || isStaffOrInstructor());
+
+      // First sign-in (see AuthContext.tsx) creates your own doc, always as
+      // a plain "student" - nobody can self-promote on create.
+      allow create: if isSignedIn() && request.auth.uid == userId &&
+        request.resource.data.role == "student";
+
+      // You may update your own profile fields (name, email, lineUserId),
+      // but only staff may change the `role` field (matches /admin/users,
+      // which is staff-only). Without this, any signed-in user could grant
+      // themselves staff/instructor by writing their own user doc directly.
+      allow update: if isSignedIn() &&
+        (
+          (request.auth.uid == userId &&
+            request.resource.data.role == resource.data.role) ||
+          isStaff()
+        );
+
+      allow delete: if isStaff();
     }
 
     match /rooms/{roomId} {
@@ -62,18 +83,26 @@ service cloud.firestore {
     match /assets/{assetId} {
       allow read: if isSignedIn();
       // Full asset records (name, category, qrCode, ...) are managed by
-      // staff/instructors. Any signed-in user may also update an asset's
-      // status/holder/booking fields directly, because the checkout/checkin
-      // flow runs those updates from the client inside a Firestore
-      // transaction (see src/lib/assets/api.ts) rather than a Cloud
-      // Function — rules alone can't require "this write came from a
-      // transaction", so this is intentionally a bit looser than ideal and
-      // should be tightened once that logic moves server-side.
+      // staff/instructors. The checkout/checkin flow (src/lib/assets/api.ts)
+      // runs as the signed-in user via a Firestore transaction rather than a
+      // Cloud Function, so this mirrors the exact state transitions that
+      // flow performs: a user may only claim an asset that is currently
+      // "available" (as themselves), or release one they currently hold.
+      // This stops a user from hijacking someone else's held asset or
+      // freeing/claiming an asset directly without going through /assets/scan.
       allow create, delete: if isStaffOrInstructor();
       allow update: if isStaffOrInstructor() ||
         (isSignedIn() &&
           request.resource.data.diff(resource.data).affectedKeys()
-            .hasOnly(["status", "currentHolderId", "currentBookingId"]));
+            .hasOnly(["status", "currentHolderId", "currentBookingId"]) &&
+          (
+            (resource.data.status == "available" &&
+              request.resource.data.status == "in_use" &&
+              request.resource.data.currentHolderId == request.auth.uid) ||
+            (resource.data.currentHolderId == request.auth.uid &&
+              request.resource.data.currentHolderId == null &&
+              request.resource.data.status in ["available", "under_repair"])
+          ));
     }
 
     // Transactions are append-only audit records: created via validated client
