@@ -7,7 +7,7 @@ import {
   signOut,
   type User as FirebaseUser,
 } from "firebase/auth";
-import { doc, getDoc } from "firebase/firestore";
+import { doc, getDoc, setDoc } from "firebase/firestore";
 import {
   createContext,
   useContext,
@@ -37,8 +37,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return onAuthStateChanged(auth, async (user) => {
       setFirebaseUser(user);
       if (user) {
-        const snap = await getDoc(doc(db, "users", user.uid));
-        setAppUser(snap.exists() ? (snap.data() as AppUser) : null);
+        const userRef = doc(db, "users", user.uid);
+        const snap = await getDoc(userRef);
+        if (snap.exists()) {
+          setAppUser(snap.data() as AppUser);
+        } else {
+          // First sign-in: create a users/{uid} profile doc with a safe
+          // default role. Without this, no user doc ever exists, so no one
+          // could be promoted to staff/instructor via the admin users page.
+          const newUser: Omit<AppUser, "id"> = {
+            name: user.displayName ?? user.email ?? "ผู้ใช้ใหม่",
+            email: user.email ?? "",
+            role: "student",
+          };
+          await setDoc(userRef, newUser);
+          setAppUser({ id: user.uid, ...newUser });
+        }
       } else {
         setAppUser(null);
       }
