@@ -12,6 +12,10 @@ const links = [
 
 export default function DashboardPage() {
   const { appUser, signOutUser } = useAuth();
+  const isStaffOrInstructor = appUser?.role === "staff" || appUser?.role === "instructor";
+  const visibleLinks = isStaffOrInstructor
+    ? [...links, { href: "/admin", label: "จัดการระบบ (Admin)" }]
+    : links;
 
   return (
     <RequireAuth>
@@ -29,7 +33,7 @@ export default function DashboardPage() {
           </button>
         </header>
         <nav className="grid gap-3">
-          {links.map((link) => (
+          {visibleLinks.map((link) => (
             <Link
               key={link.href}
               href={link.href}
