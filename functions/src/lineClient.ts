@@ -1,0 +1,74 @@
+import * as logger from "firebase-functions/logger";
+
+/**
+ * LINE Messaging API channel access token.
+ *
+ * Set it as a Firebase Functions secret (NOT a plain env var, so it's never
+ * committed or shown in logs):
+ *
+ *   firebase functions:secrets:set LINE_CHANNEL_ACCESS_TOKEN
+ *
+ * Every exported function in this project that needs to push LINE messages
+ * must declare the secret via the `secrets: [...]` option in its v2 trigger
+ * definition (see index.ts) — that's what makes Firebase inject this value
+ * into `process.env.LINE_CHANNEL_ACCESS_TOKEN` at runtime. See
+ * functions/README.md for the full setup walkthrough.
+ */
+const LINE_PUSH_URL = "https://api.line.me/v2/bot/message/push";
+
+/**
+ * Sends a single text message to a LINE user via the Messaging API's push
+ * endpoint. Never throws — a failed push (missing token, invalid user id,
+ * LINE API error, network error, etc.) is logged and swallowed so it can
+ * never crash the Firestore trigger or scheduled function that called it.
+ */
+export async function pushLineMessage(lineUserId: string, text: string): Promise<void> {
+  const token = process.env.LINE_CHANNEL_ACCESS_TOKEN;
+
+  if (!token) {
+    logger.error(
+      "pushLineMessage: LINE_CHANNEL_ACCESS_TOKEN is not set; skipping push",
+      { lineUserId },
+    );
+    return;
+  }
+
+  if (!lineUserId) {
+    logger.warn("pushLineMessage: called with an empty lineUserId; skipping");
+    return;
+  }
+
+  try {
+    const res = await fetch(LINE_PUSH_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        to: lineUserId,
+        messages: [{ type: "text", text }],
+      }),
+    });
+
+    if (!res.ok) {
+      const body = await res.text().catch(() => "<unreadable body>");
+      logger.error("pushLineMessage: LINE API returned a non-OK status", {
+        lineUserId,
+        status: res.status,
+        body,
+      });
+    }
+  } catch (err) {
+    logger.error("pushLineMessage: request to LINE API failed", {
+      lineUserId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
+/** Pushes the same text to several LINE users, in parallel, ignoring individual failures. */
+export async function pushLineMessageToMany(lineUserIds: string[], text: string): Promise<void> {
+  const unique = Array.from(new Set(lineUserIds.filter(Boolean)));
+  await Promise.all(unique.map((id) => pushLineMessage(id, text)));
+}
