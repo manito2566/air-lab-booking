@@ -30,8 +30,32 @@ service cloud.firestore {
 
     match /bookings/{bookingId} {
       allow read: if isSignedIn();
-      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
-      allow update, delete: if isSignedIn() &&
+
+      // The creator must be the signed-in user, and the initial status must
+      // match the booking type: open_lab requests start pending_approval;
+      // class/training are pre-approved but only instructor/staff may create
+      // them directly.
+      allow create: if isSignedIn() &&
+        request.resource.data.userId == request.auth.uid &&
+        (
+          (request.resource.data.type == "open_lab" &&
+            request.resource.data.status == "pending_approval") ||
+          (request.resource.data.type in ["class", "training"] &&
+            request.resource.data.status == "approved" &&
+            isStaffOrInstructor())
+        );
+
+      // Only staff/instructor may change `status` (approve/reject/etc.).
+      // The owner (or staff/instructor) may still update other fields as
+      // long as status is left unchanged.
+      allow update: if isSignedIn() &&
+        (
+          (request.resource.data.status == resource.data.status &&
+            (resource.data.userId == request.auth.uid || isStaffOrInstructor())) ||
+          (request.resource.data.status != resource.data.status && isStaffOrInstructor())
+        );
+
+      allow delete: if isSignedIn() &&
         (resource.data.userId == request.auth.uid || isStaffOrInstructor());
     }
 
