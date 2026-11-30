@@ -8,6 +8,7 @@ const links = [
   { href: "/bookings", label: "จองห้องปฏิบัติการ" },
   { href: "/assets", label: "เบิก-คืนอุปกรณ์ (QR)" },
   { href: "/access-log", label: "บันทึกเข้า-ออกห้อง" },
+  { href: "/settings/line", label: "ตั้งค่าการแจ้งเตือนทาง LINE" },
 ];
 
 export default function DashboardPage() {
