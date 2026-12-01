@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { AppShell } from "@/components/AppShell";
 import { RequireAuth } from "@/components/RequireAuth";
+import { Card } from "@/components/ui/Card";
 import {
   getMostUsedAssets,
   getNoShowStats,
@@ -41,70 +43,74 @@ function AdminReportsContent() {
   }, []);
 
   return (
-    <main className="mx-auto flex max-w-2xl flex-1 flex-col gap-6 p-6">
-      <header className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold">รายงานการใช้งาน</h1>
-        <Link href="/admin" className="text-sm text-gray-500 underline">
-          กลับ
-        </Link>
-      </header>
+    <AppShell>
+      <div className="flex flex-col gap-6">
+        <div className="flex items-center justify-between">
+          <h1 className="text-2xl font-semibold text-foreground">รายงานการใช้งาน</h1>
+          <Link href="/admin" className="text-sm text-muted underline hover:text-foreground">
+            กลับ
+          </Link>
+        </div>
 
-      {error && <p className="text-sm text-red-600">{error}</p>}
+        {error && <p className="text-sm text-danger">{error}</p>}
 
-      {loading ? (
-        <p className="text-sm text-gray-500">กำลังโหลด...</p>
-      ) : (
-        <>
-          <section className="flex flex-col gap-3 rounded-md border p-4">
-            <h2 className="text-sm font-semibold">
-              อุปกรณ์ที่ถูกเบิกใช้มากที่สุด (ย้อนหลัง {REPORT_WINDOW_DAYS} วัน)
-            </h2>
-            {assetUsage.length === 0 ? (
-              <p className="text-sm text-gray-500">ยังไม่มีข้อมูล</p>
-            ) : (
-              <ul className="flex flex-col gap-1 text-sm">
-                {assetUsage.map((row) => (
-                  <li key={row.assetId} className="flex items-center justify-between">
-                    <span>{row.assetName}</span>
-                    <span className="text-gray-500">{row.checkoutCount} ครั้ง</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
+        {loading ? (
+          <p className="py-8 text-center text-sm text-muted">กำลังโหลด...</p>
+        ) : (
+          <div className="flex flex-col gap-4">
+            <Card className="flex flex-col gap-3">
+              <h2 className="text-sm font-semibold text-foreground">
+                อุปกรณ์ที่ถูกเบิกใช้มากที่สุด (ย้อนหลัง {REPORT_WINDOW_DAYS} วัน)
+              </h2>
+              {assetUsage.length === 0 ? (
+                <p className="text-sm text-muted">ยังไม่มีข้อมูล</p>
+              ) : (
+                <ul className="flex flex-col gap-2 text-sm">
+                  {assetUsage.map((row) => (
+                    <li key={row.assetId} className="flex items-center justify-between">
+                      <span className="text-foreground">{row.assetName}</span>
+                      <span className="font-medium text-muted">{row.checkoutCount} ครั้ง</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
 
-          <section className="flex flex-col gap-3 rounded-md border p-4">
-            <h2 className="text-sm font-semibold">
-              การใช้งานห้องปฏิบัติการ (ย้อนหลัง {REPORT_WINDOW_DAYS} วัน)
-            </h2>
-            {roomUtilization.length === 0 ? (
-              <p className="text-sm text-gray-500">ยังไม่มีข้อมูล</p>
-            ) : (
-              <ul className="flex flex-col gap-1 text-sm">
-                {roomUtilization.map((row) => (
-                  <li key={row.roomId} className="flex items-center justify-between">
-                    <span>{row.roomName}</span>
-                    <span className="text-gray-500">{row.approvedBookingCount} การจอง</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
+            <Card className="flex flex-col gap-3">
+              <h2 className="text-sm font-semibold text-foreground">
+                การใช้งานห้องปฏิบัติการ (ย้อนหลัง {REPORT_WINDOW_DAYS} วัน)
+              </h2>
+              {roomUtilization.length === 0 ? (
+                <p className="text-sm text-muted">ยังไม่มีข้อมูล</p>
+              ) : (
+                <ul className="flex flex-col gap-2 text-sm">
+                  {roomUtilization.map((row) => (
+                    <li key={row.roomId} className="flex items-center justify-between">
+                      <span className="text-foreground">{row.roomName}</span>
+                      <span className="font-medium text-muted">{row.approvedBookingCount} การจอง</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
 
-          <section className="flex flex-col gap-3 rounded-md border p-4">
-            <h2 className="text-sm font-semibold">อัตราการไม่มาใช้งานตามที่จอง (No-show)</h2>
-            {noShow?.rate === null || noShow === null ? (
-              <p className="text-sm text-gray-500">ยังไม่มีข้อมูล</p>
-            ) : (
-              <p className="text-sm">
-                {(noShow.rate * 100).toFixed(1)}% ({noShow.noShowCount} จาก{" "}
-                {noShow.noShowCount + noShow.completedCount} การจองที่เสร็จสิ้นแล้ว)
-              </p>
-            )}
-          </section>
-        </>
-      )}
-    </main>
+            <Card className="flex flex-col gap-3">
+              <h2 className="text-sm font-semibold text-foreground">อัตราการไม่มาใช้งานตามที่จอง (No-show)</h2>
+              {noShow?.rate === null || noShow === null ? (
+                <p className="text-sm text-muted">ยังไม่มีข้อมูล</p>
+              ) : (
+                <p className="text-2xl font-semibold text-foreground">
+                  {(noShow.rate * 100).toFixed(1)}%
+                  <span className="ml-2 text-sm font-normal text-muted">
+                    ({noShow.noShowCount} จาก {noShow.noShowCount + noShow.completedCount} การจองที่เสร็จสิ้นแล้ว)
+                  </span>
+                </p>
+              )}
+            </Card>
+          </div>
+        )}
+      </div>
+    </AppShell>
   );
 }
 

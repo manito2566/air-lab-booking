@@ -2,7 +2,11 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { AppShell } from "@/components/AppShell";
 import { RequireAuth } from "@/components/RequireAuth";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import { Input, Label } from "@/components/ui/Input";
 import {
   createRoom,
   defaultOpenHours,
@@ -28,53 +32,56 @@ function RoomOpenHoursEditor({
 }) {
   return (
     <div className="flex flex-col gap-2">
-      <span className="text-sm font-medium">เวลาเปิด-ปิด</span>
-      {DAY_KEYS.map((day) => {
-        const hours = openHours[day];
-        const isOpen = hours !== null;
-        return (
-          <div key={day} className="flex flex-wrap items-center gap-2 text-sm">
-            <label className="flex w-28 items-center gap-2">
+      <span className="text-sm font-medium text-foreground">เวลาเปิด-ปิด</span>
+      <div className="flex flex-col gap-2 rounded-xl border border-border bg-background p-3">
+        {DAY_KEYS.map((day) => {
+          const hours = openHours[day];
+          const isOpen = hours !== null;
+          return (
+            <div key={day} className="flex flex-wrap items-center gap-3 text-sm">
+              <label className="flex w-28 items-center gap-2 text-foreground">
+                <input
+                  type="checkbox"
+                  checked={isOpen}
+                  onChange={(e) =>
+                    onChange({
+                      ...openHours,
+                      [day]: e.target.checked ? { open: "09:00", close: "17:00" } : null,
+                    })
+                  }
+                  className="h-4 w-4 rounded border-border accent-primary"
+                />
+                {DAY_LABELS[day]}
+              </label>
               <input
-                type="checkbox"
-                checked={isOpen}
+                type="time"
+                value={hours?.open ?? ""}
+                disabled={!isOpen}
                 onChange={(e) =>
                   onChange({
                     ...openHours,
-                    [day]: e.target.checked ? { open: "09:00", close: "17:00" } : null,
+                    [day]: { open: e.target.value, close: hours?.close ?? "17:00" },
                   })
                 }
+                className="rounded-xl border border-border bg-surface px-2 py-1.5 text-sm text-foreground outline-none focus:border-primary disabled:bg-accent-soft disabled:text-muted"
               />
-              {DAY_LABELS[day]}
-            </label>
-            <input
-              type="time"
-              value={hours?.open ?? ""}
-              disabled={!isOpen}
-              onChange={(e) =>
-                onChange({
-                  ...openHours,
-                  [day]: { open: e.target.value, close: hours?.close ?? "17:00" },
-                })
-              }
-              className="rounded-md border px-2 py-1 disabled:bg-gray-100"
-            />
-            <span>ถึง</span>
-            <input
-              type="time"
-              value={hours?.close ?? ""}
-              disabled={!isOpen}
-              onChange={(e) =>
-                onChange({
-                  ...openHours,
-                  [day]: { open: hours?.open ?? "09:00", close: e.target.value },
-                })
-              }
-              className="rounded-md border px-2 py-1 disabled:bg-gray-100"
-            />
-          </div>
-        );
-      })}
+              <span className="text-muted">ถึง</span>
+              <input
+                type="time"
+                value={hours?.close ?? ""}
+                disabled={!isOpen}
+                onChange={(e) =>
+                  onChange({
+                    ...openHours,
+                    [day]: { open: hours?.open ?? "09:00", close: e.target.value },
+                  })
+                }
+                className="rounded-xl border border-border bg-surface px-2 py-1.5 text-sm text-foreground outline-none focus:border-primary disabled:bg-accent-soft disabled:text-muted"
+              />
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -95,46 +102,39 @@ function RoomFormCard({
   submitLabel: string;
 }) {
   return (
-    <div className="flex flex-col gap-4 rounded-md border p-4">
-      <h2 className="text-sm font-semibold">{title}</h2>
-      <label className="flex flex-col gap-1 text-sm">
+    <Card className="flex flex-col gap-4">
+      <h2 className="text-sm font-semibold text-foreground">{title}</h2>
+      <Label>
         ชื่อห้อง
-        <input
+        <Input
           type="text"
           value={form.name}
           onChange={(e) => onChange({ ...form, name: e.target.value })}
-          className="rounded-md border px-3 py-2"
         />
-      </label>
-      <label className="flex flex-col gap-1 text-sm">
+      </Label>
+      <Label>
         คำอธิบาย (ถ้ามี)
-        <input
+        <Input
           type="text"
           value={form.description ?? ""}
           onChange={(e) => onChange({ ...form, description: e.target.value })}
-          className="rounded-md border px-3 py-2"
         />
-      </label>
+      </Label>
       <RoomOpenHoursEditor
         openHours={form.openHours}
         onChange={(next) => onChange({ ...form, openHours: next })}
       />
       <div className="flex gap-2">
-        <button
-          type="button"
-          onClick={onSubmit}
-          disabled={!form.name.trim()}
-          className="rounded-md bg-gray-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-40"
-        >
+        <Button type="button" onClick={onSubmit} disabled={!form.name.trim()}>
           {submitLabel}
-        </button>
+        </Button>
         {onCancel && (
-          <button type="button" onClick={onCancel} className="text-sm text-gray-500 underline">
+          <Button type="button" variant="ghost" onClick={onCancel}>
             ยกเลิก
-          </button>
+          </Button>
         )}
       </div>
-    </div>
+    </Card>
   );
 }
 
@@ -203,81 +203,83 @@ function AdminRoomsContent() {
   }
 
   return (
-    <main className="mx-auto flex max-w-2xl flex-1 flex-col gap-6 p-6">
-      <header className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold">จัดการห้องปฏิบัติการ</h1>
-        <Link href="/admin" className="text-sm text-gray-500 underline">
-          กลับ
-        </Link>
-      </header>
-
-      {error && <p className="text-sm text-red-600">{error}</p>}
-
-      {!showCreate && editingId === null && (
-        <button
-          type="button"
-          onClick={() => setShowCreate(true)}
-          className="self-start rounded-md border px-4 py-2 text-sm font-medium hover:bg-gray-50"
-        >
-          + เพิ่มห้องใหม่
-        </button>
-      )}
-
-      {showCreate && (
-        <RoomFormCard
-          title="เพิ่มห้องใหม่"
-          form={createForm}
-          onChange={setCreateForm}
-          onSubmit={handleCreate}
-          onCancel={() => {
-            setShowCreate(false);
-            setCreateForm(emptyForm());
-          }}
-          submitLabel="สร้างห้อง"
-        />
-      )}
-
-      {loading ? (
-        <p className="text-sm text-gray-500">กำลังโหลด...</p>
-      ) : rooms.length === 0 ? (
-        <p className="text-sm text-gray-500">ยังไม่มีห้องในระบบ</p>
-      ) : (
-        <div className="flex flex-col gap-3">
-          {rooms.map((room) =>
-            editingId === room.id ? (
-              <RoomFormCard
-                key={room.id}
-                title={`แก้ไข: ${room.name}`}
-                form={editForm}
-                onChange={setEditForm}
-                onSubmit={handleUpdate}
-                onCancel={() => setEditingId(null)}
-                submitLabel="บันทึก"
-              />
-            ) : (
-              <div key={room.id} className="flex items-center justify-between rounded-md border p-4">
-                <div>
-                  <p className="text-sm font-medium">{room.name}</p>
-                  {room.description && <p className="text-xs text-gray-500">{room.description}</p>}
-                </div>
-                <div className="flex gap-3 text-sm">
-                  <button type="button" onClick={() => startEdit(room)} className="underline">
-                    แก้ไข
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleDelete(room.id)}
-                    className="text-red-600 underline"
-                  >
-                    ลบ
-                  </button>
-                </div>
-              </div>
-            )
-          )}
+    <AppShell>
+      <div className="flex flex-col gap-6">
+        <div className="flex items-center justify-between">
+          <h1 className="text-2xl font-semibold text-foreground">จัดการห้องปฏิบัติการ</h1>
+          <Link href="/admin" className="text-sm text-muted underline hover:text-foreground">
+            กลับ
+          </Link>
         </div>
-      )}
-    </main>
+
+        {error && <p className="text-sm text-danger">{error}</p>}
+
+        {!showCreate && editingId === null && (
+          <Button type="button" variant="secondary" className="self-start" onClick={() => setShowCreate(true)}>
+            + เพิ่มห้องใหม่
+          </Button>
+        )}
+
+        {showCreate && (
+          <RoomFormCard
+            title="เพิ่มห้องใหม่"
+            form={createForm}
+            onChange={setCreateForm}
+            onSubmit={handleCreate}
+            onCancel={() => {
+              setShowCreate(false);
+              setCreateForm(emptyForm());
+            }}
+            submitLabel="สร้างห้อง"
+          />
+        )}
+
+        {loading ? (
+          <p className="py-8 text-center text-sm text-muted">กำลังโหลด...</p>
+        ) : rooms.length === 0 ? (
+          <p className="py-8 text-center text-sm text-muted">ยังไม่มีห้องในระบบ</p>
+        ) : (
+          <div className="flex flex-col gap-3">
+            {rooms.map((room) =>
+              editingId === room.id ? (
+                <RoomFormCard
+                  key={room.id}
+                  title={`แก้ไข: ${room.name}`}
+                  form={editForm}
+                  onChange={setEditForm}
+                  onSubmit={handleUpdate}
+                  onCancel={() => setEditingId(null)}
+                  submitLabel="บันทึก"
+                />
+              ) : (
+                <Card key={room.id} className="flex items-center justify-between">
+                  <div>
+                    <p className="text-sm font-medium text-foreground">{room.name}</p>
+                    {room.description && <p className="text-xs text-muted">{room.description}</p>}
+                  </div>
+                  <div className="flex gap-3 text-sm">
+                    <button
+                      type="button"
+                      onClick={() => startEdit(room)}
+                      className="text-muted underline hover:text-foreground"
+                    >
+                      แก้ไข
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(room.id)}
+                      className="text-danger underline hover:opacity-80"
+                    >
+                      ลบ
+                    </button>
+                  </div>
+                </Card>
+              )
+            )}
+          </div>
+        )}
+      </div>
+    </AppShell>
   );
 }
 

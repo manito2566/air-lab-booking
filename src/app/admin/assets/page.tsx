@@ -2,7 +2,12 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { AppShell } from "@/components/AppShell";
 import { RequireAuth } from "@/components/RequireAuth";
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import { Input, Label, Select } from "@/components/ui/Input";
 import {
   ASSET_CATEGORY_LABELS,
   ASSET_STATUS_LABELS,
@@ -17,6 +22,13 @@ import {
 import type { Asset, AssetCategory, AssetStatus } from "@/lib/types";
 
 const CATEGORIES: AssetCategory[] = ["lego", "robot_other", "accessory", "other"];
+
+const STATUS_TONE: Record<AssetStatus, "success" | "primary" | "warning" | "danger" | "neutral"> = {
+  available: "success",
+  in_use: "primary",
+  under_repair: "warning",
+  lost: "danger",
+};
 
 function emptyForm(): AssetInput {
   return { name: "", category: "lego" };
@@ -38,47 +50,40 @@ function AssetFormCard({
   submitLabel: string;
 }) {
   return (
-    <div className="flex flex-col gap-4 rounded-md border p-4">
-      <h2 className="text-sm font-semibold">{title}</h2>
-      <label className="flex flex-col gap-1 text-sm">
+    <Card className="flex flex-col gap-4">
+      <h2 className="text-sm font-semibold text-foreground">{title}</h2>
+      <Label>
         ชื่ออุปกรณ์
-        <input
+        <Input
           type="text"
           value={form.name}
           onChange={(e) => onChange({ ...form, name: e.target.value })}
-          className="rounded-md border px-3 py-2"
         />
-      </label>
-      <label className="flex flex-col gap-1 text-sm">
+      </Label>
+      <Label>
         ประเภท
-        <select
+        <Select
           value={form.category}
           onChange={(e) => onChange({ ...form, category: e.target.value as AssetCategory })}
-          className="rounded-md border px-3 py-2"
         >
           {CATEGORIES.map((c) => (
             <option key={c} value={c}>
               {ASSET_CATEGORY_LABELS[c]}
             </option>
           ))}
-        </select>
-      </label>
+        </Select>
+      </Label>
       <div className="flex gap-2">
-        <button
-          type="button"
-          onClick={onSubmit}
-          disabled={!form.name.trim()}
-          className="rounded-md bg-gray-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-40"
-        >
+        <Button type="button" onClick={onSubmit} disabled={!form.name.trim()}>
           {submitLabel}
-        </button>
+        </Button>
         {onCancel && (
-          <button type="button" onClick={onCancel} className="text-sm text-gray-500 underline">
+          <Button type="button" variant="ghost" onClick={onCancel}>
             ยกเลิก
-          </button>
+          </Button>
         )}
       </div>
-    </div>
+    </Card>
   );
 }
 
@@ -156,104 +161,111 @@ function AdminAssetsContent() {
   }
 
   return (
-    <main className="mx-auto flex max-w-2xl flex-1 flex-col gap-6 p-6">
-      <header className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold">จัดการอุปกรณ์</h1>
-        <Link href="/admin" className="text-sm text-gray-500 underline">
-          กลับ
-        </Link>
-      </header>
-
-      <p className="rounded-md bg-amber-50 p-3 text-xs text-amber-800">
-        หน้านี้ใช้สำหรับเพิ่ม/แก้ไขข้อมูลอุปกรณ์ และแก้ไขสถานะกรณีข้อมูลผิดพลาดเท่านั้น
-        การเบิก-คืนอุปกรณ์ตามปกติให้ใช้หน้าสแกน QR ที่ <Link href="/assets/scan" className="underline">/assets/scan</Link> แทน
-      </p>
-
-      {error && <p className="text-sm text-red-600">{error}</p>}
-
-      {!showCreate && editingId === null && (
-        <button
-          type="button"
-          onClick={() => setShowCreate(true)}
-          className="self-start rounded-md border px-4 py-2 text-sm font-medium hover:bg-gray-50"
-        >
-          + เพิ่มอุปกรณ์ใหม่
-        </button>
-      )}
-
-      {showCreate && (
-        <AssetFormCard
-          title="เพิ่มอุปกรณ์ใหม่"
-          form={createForm}
-          onChange={setCreateForm}
-          onSubmit={handleCreate}
-          onCancel={() => {
-            setShowCreate(false);
-            setCreateForm(emptyForm());
-          }}
-          submitLabel="สร้างอุปกรณ์"
-        />
-      )}
-
-      {loading ? (
-        <p className="text-sm text-gray-500">กำลังโหลด...</p>
-      ) : assets.length === 0 ? (
-        <p className="text-sm text-gray-500">ยังไม่มีอุปกรณ์ในระบบ</p>
-      ) : (
-        <div className="flex flex-col gap-3">
-          {assets.map((asset) =>
-            editingId === asset.id ? (
-              <AssetFormCard
-                key={asset.id}
-                title={`แก้ไข: ${asset.name}`}
-                form={editForm}
-                onChange={setEditForm}
-                onSubmit={handleUpdate}
-                onCancel={() => setEditingId(null)}
-                submitLabel="บันทึก"
-              />
-            ) : (
-              <div key={asset.id} className="flex flex-col gap-2 rounded-md border p-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-medium">{asset.name}</p>
-                    <p className="text-xs text-gray-500">
-                      {ASSET_CATEGORY_LABELS[asset.category]} · {ASSET_STATUS_LABELS[asset.status]}
-                    </p>
-                  </div>
-                  <div className="flex gap-3 text-sm">
-                    <button type="button" onClick={() => startEdit(asset)} className="underline">
-                      แก้ไข
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDelete(asset.id)}
-                      className="text-red-600 underline"
-                    >
-                      ลบ
-                    </button>
-                  </div>
-                </div>
-                <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <span className="text-gray-500">แก้ไขสถานะ:</span>
-                  {MANUAL_ASSET_STATUSES.map((status) => (
-                    <button
-                      key={status}
-                      type="button"
-                      disabled={asset.status === status}
-                      onClick={() => handleStatusChange(asset.id, status)}
-                      className="rounded-md border px-2 py-1 disabled:opacity-40"
-                    >
-                      {ASSET_STATUS_LABELS[status]}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )
-          )}
+    <AppShell>
+      <div className="flex flex-col gap-6">
+        <div className="flex items-center justify-between">
+          <h1 className="text-2xl font-semibold text-foreground">จัดการอุปกรณ์</h1>
+          <Link href="/admin" className="text-sm text-muted underline hover:text-foreground">
+            กลับ
+          </Link>
         </div>
-      )}
-    </main>
+
+        <div className="rounded-xl bg-warning/10 p-3 text-xs text-warning">
+          หน้านี้ใช้สำหรับเพิ่ม/แก้ไขข้อมูลอุปกรณ์ และแก้ไขสถานะกรณีข้อมูลผิดพลาดเท่านั้น
+          การเบิก-คืนอุปกรณ์ตามปกติให้ใช้หน้าสแกน QR ที่{" "}
+          <Link href="/assets/scan" className="underline">
+            /assets/scan
+          </Link>{" "}
+          แทน
+        </div>
+
+        {error && <p className="text-sm text-danger">{error}</p>}
+
+        {!showCreate && editingId === null && (
+          <Button type="button" variant="secondary" className="self-start" onClick={() => setShowCreate(true)}>
+            + เพิ่มอุปกรณ์ใหม่
+          </Button>
+        )}
+
+        {showCreate && (
+          <AssetFormCard
+            title="เพิ่มอุปกรณ์ใหม่"
+            form={createForm}
+            onChange={setCreateForm}
+            onSubmit={handleCreate}
+            onCancel={() => {
+              setShowCreate(false);
+              setCreateForm(emptyForm());
+            }}
+            submitLabel="สร้างอุปกรณ์"
+          />
+        )}
+
+        {loading ? (
+          <p className="py-8 text-center text-sm text-muted">กำลังโหลด...</p>
+        ) : assets.length === 0 ? (
+          <p className="py-8 text-center text-sm text-muted">ยังไม่มีอุปกรณ์ในระบบ</p>
+        ) : (
+          <div className="flex flex-col gap-3">
+            {assets.map((asset) =>
+              editingId === asset.id ? (
+                <AssetFormCard
+                  key={asset.id}
+                  title={`แก้ไข: ${asset.name}`}
+                  form={editForm}
+                  onChange={setEditForm}
+                  onSubmit={handleUpdate}
+                  onCancel={() => setEditingId(null)}
+                  submitLabel="บันทึก"
+                />
+              ) : (
+                <Card key={asset.id} className="flex flex-col gap-3">
+                  <div className="flex items-center justify-between">
+                    <div className="flex flex-col gap-1">
+                      <p className="text-sm font-medium text-foreground">{asset.name}</p>
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs text-muted">{ASSET_CATEGORY_LABELS[asset.category]}</span>
+                        <Badge tone={STATUS_TONE[asset.status]}>{ASSET_STATUS_LABELS[asset.status]}</Badge>
+                      </div>
+                    </div>
+                    <div className="flex gap-3 text-sm">
+                      <button
+                        type="button"
+                        onClick={() => startEdit(asset)}
+                        className="text-muted underline hover:text-foreground"
+                      >
+                        แก้ไข
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(asset.id)}
+                        className="text-danger underline hover:opacity-80"
+                      >
+                        ลบ
+                      </button>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <span className="text-muted">แก้ไขสถานะ:</span>
+                    {MANUAL_ASSET_STATUSES.map((status) => (
+                      <button
+                        key={status}
+                        type="button"
+                        disabled={asset.status === status}
+                        onClick={() => handleStatusChange(asset.id, status)}
+                        className="rounded-xl border border-border px-2 py-1 text-foreground transition-colors hover:bg-accent-soft disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        {ASSET_STATUS_LABELS[status]}
+                      </button>
+                    ))}
+                  </div>
+                </Card>
+              )
+            )}
+          </div>
+        )}
+      </div>
+    </AppShell>
   );
 }
 
