@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
+import { AdminNav } from "@/components/admin/AdminNav";
 import { RequireAuth } from "@/components/RequireAuth";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -211,6 +212,7 @@ function AdminRoomsContent() {
             กลับ
           </Link>
         </div>
+        <AdminNav />
 
         {error && <p className="text-sm text-danger">{error}</p>}
 

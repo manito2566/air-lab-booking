@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { AppShell } from "@/components/AppShell";
+import { AdminNav } from "@/components/admin/AdminNav";
 import { RequireAuth } from "@/components/RequireAuth";
 import { CardLink } from "@/components/ui/Card";
 
@@ -46,6 +47,7 @@ export default function AdminHomePage() {
               กลับหน้าหลัก
             </Link>
           </div>
+          <AdminNav />
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             {links.map((link) => (
               <Link key={link.href} href={link.href}>

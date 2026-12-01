@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
+import { AdminNav } from "@/components/admin/AdminNav";
 import { RequireAuth } from "@/components/RequireAuth";
 import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
@@ -57,6 +58,7 @@ function AdminUsersContent() {
             กลับ
           </Link>
         </div>
+        <AdminNav />
 
         <p className="text-xs text-muted">
           รายชื่อผู้ใช้จะปรากฏที่นี่หลังจากผู้ใช้เข้าสู่ระบบครั้งแรกอย่างน้อยหนึ่งครั้ง

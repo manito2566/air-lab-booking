@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
+import { AdminNav } from "@/components/admin/AdminNav";
 import { RequireAuth } from "@/components/RequireAuth";
 import { Card } from "@/components/ui/Card";
 import {
@@ -51,6 +52,7 @@ function AdminReportsContent() {
             กลับ
           </Link>
         </div>
+        <AdminNav />
 
         {error && <p className="text-sm text-danger">{error}</p>}
 

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
+import { AdminNav } from "@/components/admin/AdminNav";
 import { RequireAuth } from "@/components/RequireAuth";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -169,6 +170,7 @@ function AdminAssetsContent() {
             กลับ
           </Link>
         </div>
+        <AdminNav />
 
         <div className="rounded-xl bg-warning/10 p-3 text-xs text-warning">
           หน้านี้ใช้สำหรับเพิ่ม/แก้ไขข้อมูลอุปกรณ์ และแก้ไขสถานะกรณีข้อมูลผิดพลาดเท่านั้น
