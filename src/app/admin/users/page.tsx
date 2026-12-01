@@ -2,9 +2,19 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { AppShell } from "@/components/AppShell";
 import { RequireAuth } from "@/components/RequireAuth";
+import { Badge } from "@/components/ui/Badge";
+import { Card } from "@/components/ui/Card";
+import { Select } from "@/components/ui/Input";
 import { USER_ROLES, USER_ROLE_LABELS, listUsers, setUserRole } from "@/lib/admin/users";
 import type { AppUser, UserRole } from "@/lib/types";
+
+const ROLE_TONE: Record<UserRole, "neutral" | "primary" | "success"> = {
+  student: "neutral",
+  instructor: "primary",
+  staff: "success",
+};
 
 function AdminUsersContent() {
   const [users, setUsers] = useState<AppUser[]>([]);
@@ -39,48 +49,53 @@ function AdminUsersContent() {
   }
 
   return (
-    <main className="mx-auto flex max-w-2xl flex-1 flex-col gap-6 p-6">
-      <header className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold">จัดการผู้ใช้งาน</h1>
-        <Link href="/admin" className="text-sm text-gray-500 underline">
-          กลับ
-        </Link>
-      </header>
-
-      <p className="text-xs text-gray-500">
-        รายชื่อผู้ใช้จะปรากฏที่นี่หลังจากผู้ใช้เข้าสู่ระบบครั้งแรกอย่างน้อยหนึ่งครั้ง
-      </p>
-
-      {error && <p className="text-sm text-red-600">{error}</p>}
-
-      {loading ? (
-        <p className="text-sm text-gray-500">กำลังโหลด...</p>
-      ) : users.length === 0 ? (
-        <p className="text-sm text-gray-500">ยังไม่มีผู้ใช้ในระบบ</p>
-      ) : (
-        <div className="flex flex-col gap-3">
-          {users.map((user) => (
-            <div key={user.id} className="flex items-center justify-between rounded-md border p-4">
-              <div>
-                <p className="text-sm font-medium">{user.name}</p>
-                <p className="text-xs text-gray-500">{user.email}</p>
-              </div>
-              <select
-                value={user.role}
-                onChange={(e) => handleRoleChange(user.id, e.target.value as UserRole)}
-                className="rounded-md border px-3 py-2 text-sm"
-              >
-                {USER_ROLES.map((role) => (
-                  <option key={role} value={role}>
-                    {USER_ROLE_LABELS[role]}
-                  </option>
-                ))}
-              </select>
-            </div>
-          ))}
+    <AppShell>
+      <div className="flex flex-col gap-6">
+        <div className="flex items-center justify-between">
+          <h1 className="text-2xl font-semibold text-foreground">จัดการผู้ใช้งาน</h1>
+          <Link href="/admin" className="text-sm text-muted underline hover:text-foreground">
+            กลับ
+          </Link>
         </div>
-      )}
-    </main>
+
+        <p className="text-xs text-muted">
+          รายชื่อผู้ใช้จะปรากฏที่นี่หลังจากผู้ใช้เข้าสู่ระบบครั้งแรกอย่างน้อยหนึ่งครั้ง
+        </p>
+
+        {error && <p className="text-sm text-danger">{error}</p>}
+
+        {loading ? (
+          <p className="py-8 text-center text-sm text-muted">กำลังโหลด...</p>
+        ) : users.length === 0 ? (
+          <p className="py-8 text-center text-sm text-muted">ยังไม่มีผู้ใช้ในระบบ</p>
+        ) : (
+          <div className="flex flex-col gap-3">
+            {users.map((user) => (
+              <Card key={user.id} className="flex items-center justify-between gap-4">
+                <div className="flex flex-col gap-1">
+                  <p className="text-sm font-medium text-foreground">{user.name}</p>
+                  <p className="text-xs text-muted">{user.email}</p>
+                  <Badge tone={ROLE_TONE[user.role]} className="w-fit">
+                    {USER_ROLE_LABELS[user.role]}
+                  </Badge>
+                </div>
+                <Select
+                  value={user.role}
+                  onChange={(e) => handleRoleChange(user.id, e.target.value as UserRole)}
+                  className="w-auto"
+                >
+                  {USER_ROLES.map((role) => (
+                    <option key={role} value={role}>
+                      {USER_ROLE_LABELS[role]}
+                    </option>
+                  ))}
+                </Select>
+              </Card>
+            ))}
+          </div>
+        )}
+      </div>
+    </AppShell>
   );
 }
 
