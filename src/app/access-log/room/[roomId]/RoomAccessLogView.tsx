@@ -2,7 +2,10 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { AppShell } from "@/components/AppShell";
 import { RequireAuth } from "@/components/RequireAuth";
+import { Badge } from "@/components/ui/Badge";
+import { Card } from "@/components/ui/Card";
 import {
   currentlyIn,
   subscribeRooms,
@@ -31,74 +34,74 @@ function RoomAccessLogContent({ roomId }: { roomId: string }) {
   const inRoom = currentlyIn(logs);
 
   return (
-    <main className="mx-auto flex max-w-2xl flex-1 flex-col gap-6 p-6">
-      <header className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold">
-          ผู้ที่อยู่ในห้อง{room ? ` ${room.name}` : ""} ตอนนี้
-        </h1>
-        <Link href="/access-log" className="text-sm text-gray-500 underline">
-          กลับ
-        </Link>
-      </header>
+    <AppShell>
+      <div className="flex flex-col gap-6">
+        <div className="flex items-center justify-between">
+          <div>
+            <h1 className="text-2xl font-semibold text-foreground">
+              ผู้ที่อยู่ในห้อง{room ? ` ${room.name}` : ""} ตอนนี้
+            </h1>
+            <p className="mt-1 text-sm text-muted">สถานะการเข้า-ออกของห้องนี้ในวันนี้</p>
+          </div>
+          <Link href="/access-log" className="text-sm text-muted underline hover:text-foreground">
+            กลับ
+          </Link>
+        </div>
 
-      <section className="rounded-md border">
-        {inRoom.length === 0 ? (
-          <p className="p-4 text-sm text-gray-500">ไม่มีผู้ใช้อยู่ในห้องขณะนี้</p>
-        ) : (
-          <ul className="divide-y">
-            {inRoom.map((log) => (
-              <li
+        <section className="flex flex-col gap-3">
+          {inRoom.length === 0 ? (
+            <p className="py-6 text-center text-sm text-muted">ไม่มีผู้ใช้อยู่ในห้องขณะนี้</p>
+          ) : (
+            inRoom.map((log) => (
+              <Card
                 key={log.id}
-                className={`flex items-center justify-between p-4 text-sm ${
-                  !log.matchedBooking ? "bg-yellow-50" : ""
-                }`}
+                className={
+                  !log.matchedBooking
+                    ? "flex items-center justify-between gap-4 border-warning/30 bg-warning/5"
+                    : "flex items-center justify-between gap-4"
+                }
               >
                 <div>
-                  <p className="font-medium">{log.userId}</p>
-                  <p className="text-gray-500">
-                    เข้าเมื่อ {formatTime(log.timestamp)}
-                  </p>
+                  <p className="font-medium text-foreground">{log.userId}</p>
+                  <p className="text-sm text-muted">เข้าเมื่อ {formatTime(log.timestamp)}</p>
                 </div>
                 {!log.matchedBooking && (
-                  <span className="rounded-full border border-yellow-400 bg-yellow-100 px-2 py-1 text-xs font-medium text-yellow-800">
-                    ไม่พบการจองที่ตรงกัน
-                  </span>
+                  <Badge tone="warning">ไม่พบการจองที่ตรงกัน</Badge>
                 )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <section>
-        <h2 className="mb-2 text-sm font-medium text-gray-700">
-          ประวัติวันนี้ทั้งหมด
-        </h2>
-        <div className="rounded-md border">
-          {logs.length === 0 ? (
-            <p className="p-4 text-sm text-gray-500">ยังไม่มีบันทึกวันนี้</p>
-          ) : (
-            <ul className="divide-y">
-              {logs.map((log) => (
-                <li
-                  key={log.id}
-                  className={`flex items-center justify-between p-3 text-sm ${
-                    !log.matchedBooking ? "bg-yellow-50" : ""
-                  }`}
-                >
-                  <span>
-                    {log.userId} — {log.action === "in" ? "เข้า" : "ออก"}
-                  </span>
-                  <span className="text-gray-500">
-                    {formatTime(log.timestamp)}
-                  </span>
-                </li>
-              ))}
-            </ul>
+              </Card>
+            ))
           )}
-        </div>
-      </section>
-    </main>
+        </section>
+
+        <section className="flex flex-col gap-3">
+          <h2 className="text-sm font-medium text-foreground">ประวัติวันนี้ทั้งหมด</h2>
+          <Card className="p-0">
+            {logs.length === 0 ? (
+              <p className="py-6 text-center text-sm text-muted">ยังไม่มีบันทึกวันนี้</p>
+            ) : (
+              <ul className="divide-y divide-border">
+                {logs.map((log) => (
+                  <li
+                    key={log.id}
+                    className={`flex items-center justify-between gap-4 p-4 text-sm ${
+                      !log.matchedBooking ? "bg-warning/5" : ""
+                    }`}
+                  >
+                    <div className="flex items-center gap-2">
+                      <span className="text-foreground">{log.userId}</span>
+                      <Badge tone={log.action === "in" ? "primary" : "neutral"}>
+                        {log.action === "in" ? "เข้า" : "ออก"}
+                      </Badge>
+                    </div>
+                    <span className="text-muted">{formatTime(log.timestamp)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+        </section>
+      </div>
+    </AppShell>
   );
 }
 

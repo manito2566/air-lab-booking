@@ -7,7 +7,9 @@ export default function RoomAccessLogPage(
   return (
     <Suspense
       fallback={
-        <p className="p-6 text-sm text-gray-500">กำลังโหลด...</p>
+        <div className="flex min-h-[40vh] items-center justify-center">
+          <p className="text-sm text-muted">กำลังโหลด...</p>
+        </div>
       }
     >
       {props.params.then(({ roomId }) => (
