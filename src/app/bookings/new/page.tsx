@@ -4,7 +4,11 @@ import { addWeeks, format } from "date-fns";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
+import { AppShell } from "@/components/AppShell";
 import { RequireAuth } from "@/components/RequireAuth";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import { Input, Label, Select, Textarea } from "@/components/ui/Input";
 import { useAuth } from "@/contexts/AuthContext";
 import {
   BOOKING_TYPE_LABELS,
@@ -121,134 +125,133 @@ function NewBookingForm() {
 
   return (
     <RequireAuth>
-      <main className="mx-auto flex max-w-xl flex-1 flex-col gap-6 p-6">
-        <header className="flex items-center justify-between">
-          <h1 className="text-xl font-semibold">สร้างการจองห้อง</h1>
-          <Link href="/bookings" className="text-sm text-gray-500 underline">
-            ย้อนกลับ
-          </Link>
-        </header>
-
-        {roomsLoading && <p className="text-sm text-gray-500">กำลังโหลดรายการห้อง...</p>}
-
-        {!roomsLoading && rooms.length === 0 && (
-          <div className="rounded-md border border-dashed p-4 text-sm text-gray-500">
-            ยังไม่มีห้องในระบบ ไม่สามารถสร้างการจองได้ในขณะนี้
-          </div>
-        )}
-
-        {!roomsLoading && rooms.length > 0 && (
-          <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-            <label className="flex flex-col gap-1 text-sm">
-              <span className="text-gray-600">ห้อง</span>
-              <select
-                className="rounded-md border px-3 py-2 text-sm"
-                value={roomId}
-                onChange={(e) => setRoomId(e.target.value)}
-              >
-                {rooms.map((room) => (
-                  <option key={room.id} value={room.id}>
-                    {room.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label className="flex flex-col gap-1 text-sm">
-              <span className="text-gray-600">ประเภทการจอง</span>
-              <select
-                className="rounded-md border px-3 py-2 text-sm"
-                value={type}
-                onChange={(e) => setType(e.target.value as BookingType)}
-              >
-                {allowedTypes.map((t) => (
-                  <option key={t} value={t}>
-                    {BOOKING_TYPE_LABELS[t]}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label className="flex flex-col gap-1 text-sm">
-              <span className="text-gray-600">วันที่{isRecurringClass ? " (สัปดาห์แรก)" : ""}</span>
-              <input
-                type="date"
-                required
-                className="rounded-md border px-3 py-2 text-sm"
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
-              />
-            </label>
-
-            <div className="flex gap-3">
-              <label className="flex flex-1 flex-col gap-1 text-sm">
-                <span className="text-gray-600">เวลาเริ่ม</span>
-                <input
-                  type="time"
-                  required
-                  className="rounded-md border px-3 py-2 text-sm"
-                  value={startTime}
-                  onChange={(e) => setStartTime(e.target.value)}
-                />
-              </label>
-              <label className="flex flex-1 flex-col gap-1 text-sm">
-                <span className="text-gray-600">เวลาสิ้นสุด</span>
-                <input
-                  type="time"
-                  required
-                  className="rounded-md border px-3 py-2 text-sm"
-                  value={endTime}
-                  onChange={(e) => setEndTime(e.target.value)}
-                />
-              </label>
+      <AppShell>
+        <div className="mx-auto flex max-w-xl flex-col gap-6">
+          <div className="flex items-center justify-between">
+            <div>
+              <h1 className="text-2xl font-semibold text-foreground">สร้างการจองห้อง</h1>
+              <p className="mt-1 text-sm text-muted">กรอกรายละเอียดเพื่อจองห้องปฏิบัติการ</p>
             </div>
+            <Link href="/bookings" className="text-sm text-muted hover:text-foreground">
+              ย้อนกลับ
+            </Link>
+          </div>
 
-            {isRecurringClass && (
-              <label className="flex flex-col gap-1 text-sm">
-                <span className="text-gray-600">จำนวนสัปดาห์ (จองซ้ำทุกสัปดาห์)</span>
-                <input
-                  type="number"
-                  min={1}
-                  max={16}
-                  className="rounded-md border px-3 py-2 text-sm"
-                  value={weeks}
-                  onChange={(e) => setWeeks(Number(e.target.value) || 1)}
-                />
-              </label>
-            )}
+          {roomsLoading && <p className="py-8 text-center text-sm text-muted">กำลังโหลดรายการห้อง...</p>}
 
-            <label className="flex flex-col gap-1 text-sm">
-              <span className="text-gray-600">หมายเหตุ (ถ้ามี)</span>
-              <textarea
-                className="rounded-md border px-3 py-2 text-sm"
-                rows={3}
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-              />
-            </label>
+          {!roomsLoading && rooms.length === 0 && (
+            <Card className="text-center text-sm text-muted">
+              ยังไม่มีห้องในระบบ ไม่สามารถสร้างการจองได้ในขณะนี้
+            </Card>
+          )}
 
-            {error && <p className="text-sm text-red-600">{error}</p>}
-            {resultMessage && (
-              <p className="whitespace-pre-line text-sm text-gray-700">{resultMessage}</p>
-            )}
+          {!roomsLoading && rooms.length > 0 && (
+            <Card>
+              <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+                <Label>
+                  ห้อง
+                  <Select value={roomId} onChange={(e) => setRoomId(e.target.value)}>
+                    {rooms.map((room) => (
+                      <option key={room.id} value={room.id}>
+                        {room.name}
+                      </option>
+                    ))}
+                  </Select>
+                </Label>
 
-            <button
-              type="submit"
-              disabled={submitting}
-              className="rounded-md bg-black px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
-            >
-              {submitting ? "กำลังบันทึก..." : "ยืนยันการจอง"}
-            </button>
-          </form>
-        )}
-      </main>
+                <Label>
+                  ประเภทการจอง
+                  <Select value={type} onChange={(e) => setType(e.target.value as BookingType)}>
+                    {allowedTypes.map((t) => (
+                      <option key={t} value={t}>
+                        {BOOKING_TYPE_LABELS[t]}
+                      </option>
+                    ))}
+                  </Select>
+                </Label>
+
+                <Label>
+                  วันที่{isRecurringClass ? " (สัปดาห์แรก)" : ""}
+                  <Input
+                    type="date"
+                    required
+                    value={date}
+                    onChange={(e) => setDate(e.target.value)}
+                  />
+                </Label>
+
+                <div className="flex gap-3">
+                  <Label className="flex-1">
+                    เวลาเริ่ม
+                    <Input
+                      type="time"
+                      required
+                      value={startTime}
+                      onChange={(e) => setStartTime(e.target.value)}
+                    />
+                  </Label>
+                  <Label className="flex-1">
+                    เวลาสิ้นสุด
+                    <Input
+                      type="time"
+                      required
+                      value={endTime}
+                      onChange={(e) => setEndTime(e.target.value)}
+                    />
+                  </Label>
+                </div>
+
+                {isRecurringClass && (
+                  <Label>
+                    จำนวนสัปดาห์ (จองซ้ำทุกสัปดาห์)
+                    <Input
+                      type="number"
+                      min={1}
+                      max={16}
+                      value={weeks}
+                      onChange={(e) => setWeeks(Number(e.target.value) || 1)}
+                    />
+                  </Label>
+                )}
+
+                <Label>
+                  หมายเหตุ (ถ้ามี)
+                  <Textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} />
+                </Label>
+
+                {error && <p className="text-sm text-danger">{error}</p>}
+                {resultMessage && (
+                  <p className="whitespace-pre-line text-sm text-muted">{resultMessage}</p>
+                )}
+
+                <div className="flex justify-end gap-3 pt-1">
+                  <Link href="/bookings">
+                    <Button type="button" variant="secondary">
+                      ยกเลิก
+                    </Button>
+                  </Link>
+                  <Button type="submit" disabled={submitting}>
+                    {submitting ? "กำลังบันทึก..." : "ยืนยันการจอง"}
+                  </Button>
+                </div>
+              </form>
+            </Card>
+          )}
+        </div>
+      </AppShell>
     </RequireAuth>
   );
 }
 
 export default function NewBookingPage() {
   return (
-    <Suspense fallback={<p className="p-6 text-sm text-gray-500">กำลังโหลด...</p>}>
+    <Suspense
+      fallback={
+        <AppShell>
+          <p className="py-8 text-center text-sm text-muted">กำลังโหลด...</p>
+        </AppShell>
+      }
+    >
       <NewBookingForm />
     </Suspense>
   );
