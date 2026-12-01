@@ -3,7 +3,10 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
+import { AppShell } from "@/components/AppShell";
 import { RequireAuth } from "@/components/RequireAuth";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
 import { getAssetById } from "@/lib/assets/api";
 import type { Asset } from "@/lib/types";
 
@@ -49,41 +52,41 @@ function AssetQrContent() {
   }, [assetId]);
 
   return (
-    <main className="mx-auto flex max-w-md flex-1 flex-col gap-6 p-6">
-      <header className="flex items-center justify-between gap-3">
-        <h1 className="text-xl font-semibold">QR อุปกรณ์</h1>
-        <Link href="/assets" className="text-sm text-gray-500 underline">
-          กลับ
-        </Link>
-      </header>
-
-      {loading && <p className="text-sm text-gray-500">กำลังสร้าง QR...</p>}
-
-      {error && (
-        <p className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-          {error}
-        </p>
-      )}
-
-      {asset && qrDataUrl && (
-        <div className="flex flex-col items-center gap-4 rounded-md border p-6">
-          <p className="text-base font-medium">{asset.name}</p>
-          {/* eslint-disable-next-line @next/next/no-img-element -- data: URL from the `qrcode` package, not an optimizable remote image */}
-          <img src={qrDataUrl} alt={`QR code ของ ${asset.name}`} width={320} height={320} />
-          <p className="text-xs text-gray-400">รหัสอุปกรณ์: {asset.id}</p>
-          <a
-            href={qrDataUrl}
-            download={`asset-qr-${asset.id}.png`}
-            className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
-          >
-            ดาวน์โหลด QR
-          </a>
-          <p className="text-center text-xs text-gray-500">
-            พิมพ์และติดบนตัวอุปกรณ์จริง เพื่อให้สแกนเบิก-คืนผ่านกล้องมือถือได้
-          </p>
+    <AppShell>
+      <div className="mx-auto flex max-w-md flex-col gap-6">
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="text-2xl font-semibold text-foreground">QR อุปกรณ์</h1>
+          <Link href="/assets" className="text-sm text-muted hover:text-foreground hover:underline">
+            กลับ
+          </Link>
         </div>
-      )}
-    </main>
+
+        {loading && <p className="text-center text-sm text-muted">กำลังสร้าง QR...</p>}
+
+        {error && (
+          <Card className="border-danger/30 bg-danger/10">
+            <p className="text-sm text-danger">{error}</p>
+          </Card>
+        )}
+
+        {asset && qrDataUrl && (
+          <Card className="flex flex-col items-center gap-4 p-8 text-center">
+            <p className="text-base font-semibold text-foreground">{asset.name}</p>
+            <p className="text-xs text-muted">รหัสอุปกรณ์: {asset.id}</p>
+            <div className="rounded-xl border border-border bg-white p-4">
+              {/* eslint-disable-next-line @next/next/no-img-element -- data: URL from the `qrcode` package, not an optimizable remote image */}
+              <img src={qrDataUrl} alt={`QR code ของ ${asset.name}`} width={320} height={320} />
+            </div>
+            <a href={qrDataUrl} download={`asset-qr-${asset.id}.png`} className="w-full">
+              <Button className="w-full">ดาวน์โหลด QR</Button>
+            </a>
+            <p className="text-center text-xs text-muted">
+              พิมพ์และติดบนตัวอุปกรณ์จริง เพื่อให้สแกนเบิก-คืนผ่านกล้องมือถือได้
+            </p>
+          </Card>
+        )}
+      </div>
+    </AppShell>
   );
 }
 
@@ -91,7 +94,7 @@ export default function AssetQrPage() {
   return (
     <RequireAuth roles={["staff", "instructor"]}>
       <Suspense
-        fallback={<p className="p-6 text-sm text-gray-500">กำลังโหลด...</p>}
+        fallback={<p className="p-6 text-center text-sm text-muted">กำลังโหลด...</p>}
       >
         <AssetQrContent />
       </Suspense>

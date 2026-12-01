@@ -2,7 +2,12 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { AppShell } from "@/components/AppShell";
 import { RequireAuth } from "@/components/RequireAuth";
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import { Label, Textarea } from "@/components/ui/Input";
 import { useAuth } from "@/contexts/AuthContext";
 import {
   AssetActionError,
@@ -20,6 +25,13 @@ const STATUS_LABEL: Record<AssetStatus, string> = {
   in_use: "กำลังถูกเบิกใช้",
   under_repair: "ซ่อมบำรุง",
   lost: "สูญหาย",
+};
+
+const STATUS_TONE: Record<AssetStatus, "success" | "primary" | "warning" | "danger"> = {
+  available: "success",
+  in_use: "primary",
+  under_repair: "warning",
+  lost: "danger",
 };
 
 function ScanPageContent() {
@@ -170,115 +182,109 @@ function ScanPageContent() {
   const isMyHold = asset?.currentHolderId === firebaseUser?.uid;
 
   return (
-    <main className="mx-auto flex max-w-2xl flex-1 flex-col gap-6 p-6">
-      <header className="flex items-center justify-between gap-3">
-        <h1 className="text-xl font-semibold">สแกน QR อุปกรณ์</h1>
-        <Link href="/assets" className="text-sm text-gray-500 underline">
-          กลับ
-        </Link>
-      </header>
-
-      {scannerActive && (
-        <div className="rounded-md border p-3">
-          <div id={SCANNER_ELEMENT_ID} />
+    <AppShell>
+      <div className="mx-auto flex max-w-2xl flex-col gap-6">
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="text-2xl font-semibold text-foreground">สแกน QR อุปกรณ์</h1>
+          <Link href="/assets" className="text-sm text-muted hover:text-foreground hover:underline">
+            กลับ
+          </Link>
         </div>
-      )}
 
-      {lookupLoading && <p className="text-sm text-gray-500">กำลังค้นหาอุปกรณ์...</p>}
-
-      {scanError && (
-        <div className="flex flex-col gap-2 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-          <span>{scanError}</span>
-          <button type="button" onClick={reset} className="self-start underline">
-            สแกนใหม่
-          </button>
-        </div>
-      )}
-
-      {asset && (
-        <div className="flex flex-col gap-4 rounded-md border p-4">
-          <div>
-            <p className="text-sm font-medium">{asset.name}</p>
-            <p className="text-xs text-gray-500">
-              สถานะปัจจุบัน: {STATUS_LABEL[asset.status]}
-            </p>
-          </div>
-
-          {actionSuccess && (
-            <p className="rounded-md border border-green-200 bg-green-50 p-3 text-sm text-green-700">
-              {actionSuccess}
-            </p>
-          )}
-          {actionError && (
-            <p className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-              {actionError}
-            </p>
-          )}
-
-          {!actionSuccess && asset.status === "available" && (
-            <button
-              type="button"
-              onClick={handleCheckout}
-              disabled={actionLoading}
-              className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
-            >
-              {actionLoading ? "กำลังเบิก..." : "เบิกอุปกรณ์นี้"}
-            </button>
-          )}
-
-          {!actionSuccess && asset.status === "in_use" && (
-            <div className="flex flex-col gap-3">
-              {!isMyHold && (
-                <p className="text-xs text-amber-600">
-                  หมายเหตุ: อุปกรณ์นี้ถูกเบิกโดยผู้ใช้อื่น หากคุณเป็นผู้คืนแทน
-                  (เช่น เจ้าหน้าที่) สามารถดำเนินการคืนต่อได้
-                </p>
-              )}
-              <label className="flex flex-col gap-1 text-sm">
-                หมายเหตุสภาพอุปกรณ์ (ถ้ามี)
-                <textarea
-                  value={conditionNote}
-                  onChange={(e) => setConditionNote(e.target.value)}
-                  className="rounded-md border px-3 py-2 text-sm"
-                  rows={2}
-                  placeholder="เช่น สายชาร์จหาย, ตัวเครื่องมีรอยแตก"
-                />
-              </label>
-              <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={isDamaged}
-                  onChange={(e) => setIsDamaged(e.target.checked)}
-                />
-                อุปกรณ์เสียหาย / ต้องส่งซ่อม
-              </label>
-              <button
-                type="button"
-                onClick={handleCheckin}
-                disabled={actionLoading}
-                className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
-              >
-                {actionLoading ? "กำลังคืน..." : "คืนอุปกรณ์นี้"}
-              </button>
+        {scannerActive && (
+          <div className="flex flex-col gap-2">
+            <p className="text-center text-sm text-muted">วาง QR ของอุปกรณ์ให้อยู่ในกรอบกล้องด้านล่าง</p>
+            <div className="mx-auto w-full max-w-sm rounded-card border border-border bg-surface p-3 shadow-sm">
+              <div id={SCANNER_ELEMENT_ID} />
             </div>
-          )}
+          </div>
+        )}
 
-          {!actionSuccess && asset.status !== "available" && asset.status !== "in_use" && (
-            <p className="text-sm text-gray-500">
-              อุปกรณ์นี้อยู่ในสถานะ {STATUS_LABEL[asset.status]} ไม่สามารถเบิก/คืนได้จากหน้านี้
-            </p>
-          )}
+        {lookupLoading && <p className="text-center text-sm text-muted">กำลังค้นหาอุปกรณ์...</p>}
 
-          <button type="button" onClick={reset} className="self-start text-sm text-gray-500 underline">
-            สแกนอุปกรณ์อื่น
-          </button>
-        </div>
-      )}
+        {scanError && (
+          <Card className="flex flex-col gap-2 border-danger/30 bg-danger/10">
+            <span className="text-sm text-danger">{scanError}</span>
+            <button type="button" onClick={reset} className="self-start text-sm text-danger underline">
+              สแกนใหม่
+            </button>
+          </Card>
+        )}
 
-      {!appUser && (
-        <p className="text-xs text-gray-400">กำลังโหลดข้อมูลผู้ใช้...</p>
-      )}
-    </main>
+        {asset && (
+          <Card className="flex flex-col gap-4">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="text-base font-medium text-foreground">{asset.name}</p>
+                <p className="text-xs text-muted">สถานะปัจจุบัน</p>
+              </div>
+              <Badge tone={STATUS_TONE[asset.status]}>{STATUS_LABEL[asset.status]}</Badge>
+            </div>
+
+            {actionSuccess && (
+              <p className="rounded-xl border border-success/30 bg-success/10 p-3 text-sm text-success">
+                {actionSuccess}
+              </p>
+            )}
+            {actionError && (
+              <p className="rounded-xl border border-danger/30 bg-danger/10 p-3 text-sm text-danger">
+                {actionError}
+              </p>
+            )}
+
+            {!actionSuccess && asset.status === "available" && (
+              <Button onClick={handleCheckout} disabled={actionLoading}>
+                {actionLoading ? "กำลังเบิก..." : "เบิกอุปกรณ์นี้"}
+              </Button>
+            )}
+
+            {!actionSuccess && asset.status === "in_use" && (
+              <div className="flex flex-col gap-4">
+                {!isMyHold && (
+                  <p className="text-xs text-warning">
+                    หมายเหตุ: อุปกรณ์นี้ถูกเบิกโดยผู้ใช้อื่น หากคุณเป็นผู้คืนแทน
+                    (เช่น เจ้าหน้าที่) สามารถดำเนินการคืนต่อได้
+                  </p>
+                )}
+                <Label>
+                  หมายเหตุสภาพอุปกรณ์ (ถ้ามี)
+                  <Textarea
+                    value={conditionNote}
+                    onChange={(e) => setConditionNote(e.target.value)}
+                    rows={2}
+                    placeholder="เช่น สายชาร์จหาย, ตัวเครื่องมีรอยแตก"
+                  />
+                </Label>
+                <label className="flex items-center gap-2 text-sm text-foreground">
+                  <input
+                    type="checkbox"
+                    checked={isDamaged}
+                    onChange={(e) => setIsDamaged(e.target.checked)}
+                    className="h-4 w-4 rounded border-border text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  />
+                  อุปกรณ์เสียหาย / ต้องส่งซ่อม
+                </label>
+                <Button onClick={handleCheckin} disabled={actionLoading}>
+                  {actionLoading ? "กำลังคืน..." : "คืนอุปกรณ์นี้"}
+                </Button>
+              </div>
+            )}
+
+            {!actionSuccess && asset.status !== "available" && asset.status !== "in_use" && (
+              <p className="text-sm text-muted">
+                อุปกรณ์นี้อยู่ในสถานะ {STATUS_LABEL[asset.status]} ไม่สามารถเบิก/คืนได้จากหน้านี้
+              </p>
+            )}
+
+            <button type="button" onClick={reset} className="self-start text-sm text-muted hover:text-foreground hover:underline">
+              สแกนอุปกรณ์อื่น
+            </button>
+          </Card>
+        )}
+
+        {!appUser && <p className="text-center text-xs text-muted">กำลังโหลดข้อมูลผู้ใช้...</p>}
+      </div>
+    </AppShell>
   );
 }
 
