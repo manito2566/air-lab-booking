@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { useAuth } from "@/contexts/AuthContext";
@@ -13,9 +14,13 @@ export function AppShell({ children }: { children: ReactNode }) {
       <header className="border-b border-border bg-surface/80 backdrop-blur">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3 sm:px-6">
           <Link href="/dashboard" className="flex items-center gap-2 font-semibold text-foreground">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-sm text-primary-foreground">
-              AL
-            </span>
+            <Image
+              src="/logo-etc.jpg"
+              alt="ETC"
+              width={32}
+              height={32}
+              className="h-8 w-8 rounded-lg object-cover"
+            />
             AIR Lab Booking
           </Link>
           <div className="flex items-center gap-3">
