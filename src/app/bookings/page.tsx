@@ -4,7 +4,12 @@ import { format } from "date-fns";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { AppShell } from "@/components/AppShell";
 import { RequireAuth } from "@/components/RequireAuth";
+import { Button } from "@/components/ui/Button";
+import { Badge } from "@/components/ui/Badge";
+import { Card } from "@/components/ui/Card";
+import { Input, Label, Select } from "@/components/ui/Input";
 import { useAuth } from "@/contexts/AuthContext";
 import {
   BOOKING_STATUS_LABELS,
@@ -19,6 +24,21 @@ import type { AppUser, Booking, Room } from "@/lib/types";
 
 function todayStr() {
   return format(new Date(), "yyyy-MM-dd");
+}
+
+function statusBadgeTone(status: Booking["status"]): "neutral" | "success" | "warning" | "danger" {
+  switch (status) {
+    case "approved":
+      return "success";
+    case "pending_approval":
+      return "warning";
+    case "rejected":
+    case "cancelled":
+    case "no_show":
+      return "danger";
+    default:
+      return "neutral";
+  }
 }
 
 function BookingsView() {
@@ -125,161 +145,146 @@ function BookingsView() {
 
   return (
     <RequireAuth>
-      <main className="mx-auto flex max-w-2xl flex-1 flex-col gap-6 p-6">
-        <header className="flex items-center justify-between">
-          <h1 className="text-xl font-semibold">จองห้องปฏิบัติการ</h1>
-          <Link href="/dashboard" className="text-sm text-gray-500 underline">
-            กลับหน้าแรก
-          </Link>
-        </header>
-
-        {roomsLoading && <p className="text-sm text-gray-500">กำลังโหลดรายการห้อง...</p>}
-        {roomsError && <p className="text-sm text-red-600">{roomsError}</p>}
-
-        {!roomsLoading && !roomsError && rooms.length === 0 && (
-          <div className="rounded-md border border-dashed p-4 text-sm text-gray-500">
-            ยังไม่มีห้องในระบบ กรุณาติดต่อเจ้าหน้าที่เพื่อเพิ่มห้องปฏิบัติการก่อนเริ่มจอง
-          </div>
-        )}
-
-        {rooms.length > 0 && (
-          <>
-            <div className="flex flex-wrap gap-3">
-              <label className="flex flex-col gap-1 text-sm">
-                <span className="text-gray-600">ห้อง</span>
-                <select
-                  className="rounded-md border px-3 py-2 text-sm"
-                  value={selectedRoomId}
-                  onChange={(e) => setSelectedRoomId(e.target.value)}
-                >
-                  {rooms.map((room) => (
-                    <option key={room.id} value={room.id}>
-                      {room.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="flex flex-col gap-1 text-sm">
-                <span className="text-gray-600">วันที่</span>
-                <input
-                  type="date"
-                  className="rounded-md border px-3 py-2 text-sm"
-                  value={selectedDate}
-                  onChange={(e) => setSelectedDate(e.target.value)}
-                />
-              </label>
-              <div className="flex flex-1 items-end justify-end">
-                <Link
-                  href={`/bookings/new?roomId=${selectedRoomId}&date=${selectedDate}`}
-                  className="rounded-md bg-black px-4 py-2 text-sm font-medium text-white"
-                >
-                  + สร้างการจอง
-                </Link>
-              </div>
+      <AppShell>
+        <div className="flex flex-col gap-6">
+          <div className="flex items-center justify-between">
+            <div>
+              <h1 className="text-2xl font-semibold text-foreground">จองห้องปฏิบัติการ</h1>
+              <p className="mt-1 text-sm text-muted">ดูตารางและจัดการการจองห้องปฏิบัติการ</p>
             </div>
+            <Link href="/dashboard" className="text-sm text-muted hover:text-foreground">
+              กลับหน้าแรก
+            </Link>
+          </div>
 
-            {selectedRoom?.description && (
-              <p className="text-sm text-gray-500">{selectedRoom.description}</p>
-            )}
+          {roomsLoading && <p className="py-8 text-center text-sm text-muted">กำลังโหลดรายการห้อง...</p>}
+          {roomsError && <p className="text-sm text-danger">{roomsError}</p>}
 
-            {actionError && <p className="text-sm text-red-600">{actionError}</p>}
-            {bookingsError && <p className="text-sm text-red-600">{bookingsError}</p>}
-            {bookingsLoading && <p className="text-sm text-gray-500">กำลังโหลดรายการจอง...</p>}
+          {!roomsLoading && !roomsError && rooms.length === 0 && (
+            <Card className="text-center text-sm text-muted">
+              ยังไม่มีห้องในระบบ กรุณาติดต่อเจ้าหน้าที่เพื่อเพิ่มห้องปฏิบัติการก่อนเริ่มจอง
+            </Card>
+          )}
 
-            {!bookingsLoading && bookings.length === 0 && !bookingsError && (
-              <div className="rounded-md border border-dashed p-4 text-sm text-gray-500">
-                ไม่มีการจองห้องนี้ในวันที่เลือก
-              </div>
-            )}
+          {rooms.length > 0 && (
+            <>
+              <Card className="flex flex-wrap items-end gap-4">
+                <Label className="min-w-[10rem]">
+                  ห้อง
+                  <Select value={selectedRoomId} onChange={(e) => setSelectedRoomId(e.target.value)}>
+                    {rooms.map((room) => (
+                      <option key={room.id} value={room.id}>
+                        {room.name}
+                      </option>
+                    ))}
+                  </Select>
+                </Label>
+                <Label className="min-w-[10rem]">
+                  วันที่
+                  <Input
+                    type="date"
+                    value={selectedDate}
+                    onChange={(e) => setSelectedDate(e.target.value)}
+                  />
+                </Label>
+                <div className="flex flex-1 justify-end">
+                  <Link href={`/bookings/new?roomId=${selectedRoomId}&date=${selectedDate}`}>
+                    <Button>+ สร้างการจอง</Button>
+                  </Link>
+                </div>
+              </Card>
 
-            <ul className="flex flex-col gap-3">
-              {bookings.map((booking) => {
-                const requester = requesters[booking.userId];
-                const isOwner = booking.userId === appUser?.id;
-                const canCancel = isOwner || isApprover;
-                const canModerate = isApprover && booking.status === "pending_approval";
-                const isBusy = actionPendingId === booking.id;
-                return (
-                  <li key={booking.id} className="flex flex-col gap-2 rounded-md border p-4">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-medium">
-                        {format(new Date(booking.start), "HH:mm")} - {format(new Date(booking.end), "HH:mm")}
-                      </span>
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-xs font-medium ${statusBadgeClass(booking.status)}`}
-                      >
-                        {BOOKING_STATUS_LABELS[booking.status]}
-                      </span>
-                    </div>
-                    <p className="text-sm text-gray-600">{BOOKING_TYPE_LABELS[booking.type]}</p>
-                    <p className="text-sm text-gray-500">
-                      ผู้จอง: {requester?.name ?? "ไม่พบข้อมูลผู้ใช้"}
-                    </p>
-                    {booking.note && <p className="text-sm text-gray-500">หมายเหตุ: {booking.note}</p>}
+              {selectedRoom?.description && (
+                <p className="text-sm text-muted">{selectedRoom.description}</p>
+              )}
 
-                    {(canModerate || canCancel) && (
-                      <div className="flex gap-2 pt-1">
-                        {canModerate && (
-                          <>
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() => handleApprove(booking.id)}
-                              className="rounded-md border border-green-600 px-3 py-1 text-xs font-medium text-green-700 disabled:opacity-50"
-                            >
-                              อนุมัติ
-                            </button>
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() => handleReject(booking.id)}
-                              className="rounded-md border border-red-600 px-3 py-1 text-xs font-medium text-red-700 disabled:opacity-50"
-                            >
-                              ปฏิเสธ
-                            </button>
-                          </>
-                        )}
-                        {canCancel && booking.status !== "cancelled" && (
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => handleCancel(booking.id)}
-                            className="rounded-md border px-3 py-1 text-xs font-medium text-gray-600 disabled:opacity-50"
-                          >
-                            ยกเลิกการจอง
-                          </button>
-                        )}
+              {actionError && <p className="text-sm text-danger">{actionError}</p>}
+              {bookingsError && <p className="text-sm text-danger">{bookingsError}</p>}
+              {bookingsLoading && (
+                <p className="py-8 text-center text-sm text-muted">กำลังโหลดรายการจอง...</p>
+              )}
+
+              {!bookingsLoading && bookings.length === 0 && !bookingsError && (
+                <Card className="text-center text-sm text-muted">ไม่มีการจองห้องนี้ในวันที่เลือก</Card>
+              )}
+
+              <div className="flex flex-col gap-3">
+                {bookings.map((booking) => {
+                  const requester = requesters[booking.userId];
+                  const isOwner = booking.userId === appUser?.id;
+                  const canCancel = isOwner || isApprover;
+                  const canModerate = isApprover && booking.status === "pending_approval";
+                  const isBusy = actionPendingId === booking.id;
+                  return (
+                    <Card key={booking.id} className="flex flex-col gap-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-semibold text-foreground">
+                          {format(new Date(booking.start), "HH:mm")} - {format(new Date(booking.end), "HH:mm")}
+                        </span>
+                        <Badge tone={statusBadgeTone(booking.status)}>
+                          {BOOKING_STATUS_LABELS[booking.status]}
+                        </Badge>
                       </div>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          </>
-        )}
-      </main>
+                      <p className="text-sm text-muted">{BOOKING_TYPE_LABELS[booking.type]}</p>
+                      <p className="text-sm text-muted">ผู้จอง: {requester?.name ?? "ไม่พบข้อมูลผู้ใช้"}</p>
+                      {booking.note && <p className="text-sm text-muted">หมายเหตุ: {booking.note}</p>}
+
+                      {(canModerate || canCancel) && (
+                        <div className="flex gap-2 pt-1">
+                          {canModerate && (
+                            <>
+                              <Button
+                                size="sm"
+                                variant="primary"
+                                disabled={isBusy}
+                                onClick={() => handleApprove(booking.id)}
+                              >
+                                อนุมัติ
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="danger"
+                                disabled={isBusy}
+                                onClick={() => handleReject(booking.id)}
+                              >
+                                ปฏิเสธ
+                              </Button>
+                            </>
+                          )}
+                          {canCancel && booking.status !== "cancelled" && (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              disabled={isBusy}
+                              onClick={() => handleCancel(booking.id)}
+                            >
+                              ยกเลิกการจอง
+                            </Button>
+                          )}
+                        </div>
+                      )}
+                    </Card>
+                  );
+                })}
+              </div>
+            </>
+          )}
+        </div>
+      </AppShell>
     </RequireAuth>
   );
 }
 
 export default function BookingsPage() {
   return (
-    <Suspense fallback={<p className="p-6 text-sm text-gray-500">กำลังโหลด...</p>}>
+    <Suspense
+      fallback={
+        <AppShell>
+          <p className="py-8 text-center text-sm text-muted">กำลังโหลด...</p>
+        </AppShell>
+      }
+    >
       <BookingsView />
     </Suspense>
   );
-}
-
-function statusBadgeClass(status: Booking["status"]): string {
-  switch (status) {
-    case "approved":
-      return "bg-green-100 text-green-700";
-    case "pending_approval":
-      return "bg-yellow-100 text-yellow-700";
-    case "rejected":
-    case "cancelled":
-      return "bg-gray-100 text-gray-500";
-    default:
-      return "bg-blue-100 text-blue-700";
-  }
 }
