@@ -61,8 +61,13 @@ export async function getAssetById(assetId: string): Promise<Asset | null> {
  */
 export async function getAssetByQrCode(qrValue: string): Promise<Asset | null> {
   const trimmed = qrValue.trim();
-  const byId = await getAssetById(trimmed);
-  if (byId) return byId;
+  if (!trimmed) return null;
+  // A "/" can't be in a document ID (doc() would throw), e.g. when someone
+  // scans an unrelated URL QR code — skip straight to the qrCode lookup.
+  if (!trimmed.includes("/")) {
+    const byId = await getAssetById(trimmed);
+    if (byId) return byId;
+  }
 
   const q = query(collection(db, ASSETS_COLLECTION), where("qrCode", "==", trimmed));
   const snap = await getDocs(q);

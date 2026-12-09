@@ -8,6 +8,7 @@ import { RequireAuth } from "@/components/RequireAuth";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { getAssetById } from "@/lib/assets/api";
+import { assetQrUrl } from "@/lib/assets/qr";
 import type { Asset } from "@/lib/types";
 
 function AssetQrContent() {
@@ -31,7 +32,7 @@ function AssetQrContent() {
         }
         setAsset(found);
         const QRCode = await import("qrcode");
-        const dataUrl = await QRCode.toDataURL(found.id, {
+        const dataUrl = await QRCode.toDataURL(assetQrUrl(window.location.origin, found.id), {
           width: 400,
           margin: 2,
         });
@@ -81,7 +82,11 @@ function AssetQrContent() {
               <Button className="w-full">ดาวน์โหลด QR</Button>
             </a>
             <p className="text-center text-xs text-muted">
-              พิมพ์และติดบนตัวอุปกรณ์จริง เพื่อให้สแกนเบิก-คืนผ่านกล้องมือถือได้
+              พิมพ์และติดบนตัวอุปกรณ์จริง สแกนได้ทั้งกล้องมือถือ ตัวสแกน QR ของ LINE
+              และหน้า &quot;สแกน QR&quot; ในเว็บแอป
+            </p>
+            <p className="text-center text-xs text-warning">
+              QR ที่พิมพ์ก่อนวันที่ 9 ธ.ค. 2569 สแกนได้เฉพาะในเว็บแอป ควรพิมพ์ใหม่จากหน้านี้
             </p>
           </Card>
         )}
