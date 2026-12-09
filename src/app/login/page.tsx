@@ -2,11 +2,11 @@
 
 import Image from "next/image";
 import Script from "next/script";
-import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useRef, useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/Button";
-import { GOOGLE_CLIENT_ID } from "@/lib/firebase/client";
+import { GOOGLE_CLIENT_ID, safeNextPath } from "@/lib/firebase/client";
 
 interface GoogleCredentialResponse {
   credential: string;
@@ -39,13 +39,22 @@ declare global {
 }
 
 export default function LoginPage() {
+  return (
+    <Suspense fallback={null}>
+      <LoginForm />
+    </Suspense>
+  );
+}
+
+function LoginForm() {
+  const next = safeNextPath(useSearchParams().get("next"));
   const { signInWithGoogle, signInWithGoogleCredential, firebaseUser, signInError } = useAuth();
   const router = useRouter();
   const buttonRef = useRef<HTMLDivElement>(null);
   const [showFallback, setShowFallback] = useState(false);
 
   if (firebaseUser) {
-    router.replace("/dashboard");
+    router.replace(next);
     return null;
   }
 

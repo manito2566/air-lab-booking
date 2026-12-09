@@ -18,7 +18,9 @@ export function RequireAuth({
   useEffect(() => {
     if (loading) return;
     if (!firebaseUser) {
-      router.replace("/login");
+      // Come back here after signing in (e.g. a link from LINE to a specific day's schedule).
+      const here = window.location.pathname + window.location.search;
+      router.replace(`/login?next=${encodeURIComponent(here)}`);
       return;
     }
     if (roles && (!appUser || !roles.includes(appUser.role))) {

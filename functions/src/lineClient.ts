@@ -83,6 +83,22 @@ export async function pushLineMessageToMany(
   await Promise.all(unique.map((id) => pushLineMessage(id, message)));
 }
 
+/** The user's LINE display name, or null if it can't be fetched (e.g. they blocked the OA). */
+export async function getLineDisplayName(lineUserId: string): Promise<string | null> {
+  const token = process.env.LINE_CHANNEL_ACCESS_TOKEN;
+  if (!token) return null;
+  try {
+    const res = await fetch(`https://api.line.me/v2/bot/profile/${encodeURIComponent(lineUserId)}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) return null;
+    const profile = (await res.json()) as { displayName?: string };
+    return profile.displayName ?? null;
+  } catch {
+    return null;
+  }
+}
+
 const LINE_REPLY_URL = "https://api.line.me/v2/bot/message/reply";
 
 /**
@@ -90,7 +106,7 @@ const LINE_REPLY_URL = "https://api.line.me/v2/bot/message/reply";
  * `replyToken` (free — doesn't count against the push message quota).
  * Never throws, same failure-swallowing behavior as pushLineMessage.
  */
-export async function replyLineMessage(replyToken: string, text: string): Promise<void> {
+export async function replyLineMessage(replyToken: string, message: string | LineMessage): Promise<void> {
   const token = process.env.LINE_CHANNEL_ACCESS_TOKEN;
 
   if (!token) {
@@ -107,7 +123,7 @@ export async function replyLineMessage(replyToken: string, text: string): Promis
       },
       body: JSON.stringify({
         replyToken,
-        messages: [{ type: "text", text }],
+        messages: [toLineMessage(message)],
       }),
     });
 

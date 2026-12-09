@@ -2,13 +2,21 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
 import * as logger from "firebase-functions/logger";
-import { defineSecret } from "firebase-functions/params";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { onRequest } from "firebase-functions/v2/https";
 import {
   onDocumentCreated,
   onDocumentUpdated,
 } from "firebase-functions/v2/firestore";
+import {
+  CONTACT_PHONE,
+  CONTACT_PHONE_DISPLAY,
+  isApproverLineUser,
+  lineChannelAccessToken,
+  lineChannelSecret,
+  openUrl,
+} from "./config";
+import { buildLinkCard } from "./lineLink";
 import {
   pushLineMessage,
   pushLineMessageToMany,
@@ -19,12 +27,8 @@ import {
 initializeApp();
 const db = getFirestore();
 
-/** Declared once and attached to every trigger that needs to push LINE messages. */
-const lineChannelAccessToken = defineSecret("LINE_CHANNEL_ACCESS_TOKEN");
-/** Used to verify that webhook requests really come from LINE (X-Line-Signature). */
-const lineChannelSecret = defineSecret("LINE_CHANNEL_SECRET");
-
-const APP_URL = "https://air-lab-booking--air-lab-booking.asia-southeast1.hosted.app";
+export { linkLineAccount } from "./lineLink";
+export { setupLineRichMenus, syncLineRichMenu } from "./richMenu";
 
 // ---------------------------------------------------------------------------
 // Shared, minimal mirrors of src/lib/types.ts. Kept local (not imported from
@@ -117,10 +121,8 @@ function bangkokDate(iso: string): string {
   return new Date(iso).toLocaleDateString("en-CA", { timeZone: "Asia/Bangkok" });
 }
 
-/** Links through /open so LINE's in-app browser (where Google Sign-In is blocked) is escaped first. */
 function bookingDayUrl(booking: BookingDoc): string {
-  const path = `/bookings?roomId=${encodeURIComponent(booking.roomId)}&date=${bangkokDate(booking.start)}`;
-  return `${APP_URL}/open?to=${encodeURIComponent(path)}`;
+  return openUrl(`/bookings?roomId=${encodeURIComponent(booking.roomId)}&date=${bangkokDate(booking.start)}`);
 }
 
 async function getUserName(userId: string): Promise<string> {
@@ -130,6 +132,19 @@ async function getUserName(userId: string): Promise<string> {
 }
 
 function buildApprovalRequestMessage(
+  bookingId: string,
+  booking: BookingDoc,
+  roomName: string,
+  requesterName: string,
+): LineMessage {
+  return {
+    type: "flex",
+    altText: `มีคำขอใช้${roomName}ใหม่ (รออนุมัติ) จาก ${requesterName}`,
+    contents: buildApprovalBubble(bookingId, booking, roomName, requesterName),
+  };
+}
+
+function buildApprovalBubble(
   bookingId: string,
   booking: BookingDoc,
   roomName: string,
@@ -147,55 +162,51 @@ function buildApprovalRequestMessage(
   }
 
   return {
-    type: "flex",
-    altText: `มีคำขอใช้${roomName}ใหม่ (รออนุมัติ) จาก ${requesterName}`,
-    contents: {
-      type: "bubble",
-      body: { type: "box", layout: "vertical", spacing: "sm", contents: bodyContents },
-      footer: {
-        type: "box",
-        layout: "vertical",
-        spacing: "sm",
-        contents: [
-          {
-            type: "box",
-            layout: "horizontal",
-            spacing: "sm",
-            contents: [
-              {
-                type: "button",
-                style: "primary",
-                color: "#2F9E44",
-                height: "sm",
-                action: {
-                  type: "postback",
-                  label: "อนุมัติ",
-                  data: `action=approve&bookingId=${bookingId}`,
-                  displayText: "อนุมัติ",
-                },
+    type: "bubble",
+    body: { type: "box", layout: "vertical", spacing: "sm", contents: bodyContents },
+    footer: {
+      type: "box",
+      layout: "vertical",
+      spacing: "sm",
+      contents: [
+        {
+          type: "box",
+          layout: "horizontal",
+          spacing: "sm",
+          contents: [
+            {
+              type: "button",
+              style: "primary",
+              color: "#2F9E44",
+              height: "sm",
+              action: {
+                type: "postback",
+                label: "อนุมัติ",
+                data: `action=approve&bookingId=${bookingId}`,
+                displayText: "อนุมัติ",
               },
-              {
-                type: "button",
-                style: "primary",
-                color: "#E03131",
-                height: "sm",
-                action: {
-                  type: "postback",
-                  label: "ปฏิเสธ",
-                  data: `action=reject&bookingId=${bookingId}`,
-                  displayText: "ปฏิเสธ",
-                },
+            },
+            {
+              type: "button",
+              style: "primary",
+              color: "#E03131",
+              height: "sm",
+              action: {
+                type: "postback",
+                label: "ปฏิเสธ",
+                data: `action=reject&bookingId=${bookingId}`,
+                displayText: "ปฏิเสธ",
               },
-            ],
-          },
-          {
-            type: "button",
-            style: "secondary",
-            height: "sm",
-            action: { type: "uri", label: "ดูตารางในเว็บ", uri: bookingDayUrl(booking) },
-          },
-        ],
-      },
+            },
+          ],
+        },
+        {
+          type: "button",
+          style: "secondary",
+          height: "sm",
+          action: { type: "uri", label: "ดูตารางในเว็บ", uri: bookingDayUrl(booking) },
+        },
+      ],
     },
   };
 }
@@ -347,25 +358,90 @@ function isValidLineSignature(rawBody: Buffer, signature: string | undefined, se
   return given.length === expected.length && timingSafeEqual(given, expected);
 }
 
+const NOT_APPROVER_TEXT =
+  "เมนูนี้สำหรับเจ้าหน้าที่/อาจารย์เท่านั้น\nถ้าคุณเป็นเจ้าหน้าที่ กด \"เชื่อมบัญชี\" แล้วเข้าสู่ระบบด้วยบัญชีเจ้าหน้าที่";
+
+const MAX_CAROUSEL = 12;
+
+async function replyPendingList(lineUserId: string, replyToken: string): Promise<void> {
+  if (!(await isApproverLineUser(lineUserId))) {
+    await replyLineMessage(replyToken, NOT_APPROVER_TEXT);
+    return;
+  }
+
+  const snap = await db.collection("bookings").where("status", "==", "pending_approval").get();
+  const pending = snap.docs
+    .map((d) => ({ id: d.id, booking: d.data() as BookingDoc }))
+    .sort((a, b) => a.booking.start.localeCompare(b.booking.start));
+
+  if (pending.length === 0) {
+    await replyLineMessage(replyToken, "ไม่มีคำขอที่รออนุมัติ 🎉");
+    return;
+  }
+
+  const shown = pending.slice(0, MAX_CAROUSEL);
+  const bubbles = await Promise.all(
+    shown.map(async ({ id, booking }) => {
+      const [roomName, requesterName] = await Promise.all([
+        getRoomName(booking.roomId),
+        getUserName(booking.userId),
+      ]);
+      return buildApprovalBubble(id, booking, roomName, requesterName);
+    }),
+  );
+
+  const more = pending.length - shown.length;
+  await replyLineMessage(replyToken, {
+    type: "flex",
+    altText: `คำขอรออนุมัติ ${pending.length} รายการ${more > 0 ? ` (แสดง ${shown.length} รายการแรก)` : ""}`,
+    contents: { type: "carousel", contents: bubbles },
+  });
+}
+
+const CONTACT_CARD: LineMessage = {
+  type: "flex",
+  altText: `ติดต่อเจ้าหน้าที่ AIR Lab โทร ${CONTACT_PHONE_DISPLAY}`,
+  contents: {
+    type: "bubble",
+    body: {
+      type: "box",
+      layout: "vertical",
+      spacing: "sm",
+      contents: [
+        { type: "text", text: "ติดต่อเจ้าหน้าที่ AIR Lab", weight: "bold", size: "lg" },
+        { type: "text", text: `โทร ${CONTACT_PHONE_DISPLAY}`, size: "md" },
+        {
+          type: "text",
+          text: "หรือพิมพ์ข้อความทิ้งไว้ในแชทนี้ เจ้าหน้าที่จะตอบกลับ",
+          size: "sm",
+          wrap: true,
+          color: "#555555",
+        },
+      ],
+    },
+    footer: {
+      type: "box",
+      layout: "vertical",
+      contents: [
+        {
+          type: "button",
+          style: "primary",
+          color: "#2F9E44",
+          action: { type: "uri", label: "โทรหาเจ้าหน้าที่", uri: `tel:${CONTACT_PHONE}` },
+        },
+      ],
+    },
+  },
+};
+
 async function handleApprovalPostback(lineUserId: string, data: string, replyToken: string): Promise<void> {
   const params = new URLSearchParams(data);
   const action = params.get("action");
   const bookingId = params.get("bookingId");
   if ((action !== "approve" && action !== "reject") || !bookingId) return;
 
-  // A person may have more than one app account linked to the same LINE
-  // User ID (e.g. personal + university Google account); any approver
-  // account among them is enough.
-  const linkedUsers = await db.collection("users").where("lineUserId", "==", lineUserId).get();
-  const isApprover = linkedUsers.docs.some((d) => {
-    const role = (d.data() as AppUserDoc).role;
-    return role === "staff" || role === "instructor";
-  });
-  if (!isApprover) {
-    await replyLineMessage(
-      replyToken,
-      "คุณไม่มีสิทธิ์อนุมัติคำขอนี้\n(ต้องเป็นบัญชีเจ้าหน้าที่/อาจารย์ที่ตั้งค่า LINE User ID ไว้ในเว็บแล้ว)",
-    );
+  if (!(await isApproverLineUser(lineUserId))) {
+    await replyLineMessage(replyToken, NOT_APPROVER_TEXT);
     return;
   }
 
@@ -414,28 +490,67 @@ export const lineWebhook = onRequest(
 
     const events = (req.body?.events ?? []) as LineWebhookEvent[];
     for (const event of events) {
-      const userId = event.source?.userId;
       logger.info("lineWebhook: received event", {
         type: event.type,
-        userId,
+        userId: event.source?.userId,
         messageText: event.message?.text,
+        postbackData: event.postback?.data,
       });
-
-      // Only the Rich Menu's "รับ User ID" button (which sends this exact
-      // text) gets the User ID reply. Other buttons (e.g. "ติดต่อเจ้าหน้าที่",
-      // which sends a phone number as its own message) must not trigger it.
-      const text = event.message?.text?.trim();
-      if (event.type === "message" && event.message?.type === "text" && event.replyToken && userId && text === "รับ User ID") {
-        await replyLineMessage(
-          event.replyToken,
-          `LINE User ID ของคุณคือ:\n${userId}\n\nคัดลอกไปวางที่หน้า "ตั้งค่าการแจ้งเตือนทาง LINE" ในเว็บ AIR Lab Booking เพื่อรับการแจ้งเตือน`,
-        );
-      }
-
-      if (event.type === "postback" && event.postback?.data && event.replyToken && userId) {
-        await handleApprovalPostback(userId, event.postback.data, event.replyToken);
+      try {
+        await handleLineEvent(event);
+      } catch (err) {
+        logger.error("lineWebhook: event handler failed", {
+          type: event.type,
+          error: err instanceof Error ? err.message : String(err),
+        });
       }
     }
     res.status(200).send("OK");
   },
 );
+
+async function handleLineEvent(event: LineWebhookEvent): Promise<void> {
+  const userId = event.source?.userId;
+  const replyToken = event.replyToken;
+  if (!userId || !replyToken) return;
+
+  if (event.type === "follow") {
+    await replyLineMessage(
+      replyToken,
+      await buildLinkCard(userId, "ยินดีต้อนรับสู่ AIR Lab Booking 🤖\nเริ่มต้นด้วยการเชื่อมบัญชีของคุณก่อนนะครับ"),
+    );
+    return;
+  }
+
+  if (event.type === "message" && event.message?.type === "text") {
+    // Only these exact texts get an automatic answer; anything else is a
+    // normal chat message for staff to read in OA Manager.
+    const text = event.message.text?.trim();
+    if (text === "รับ User ID") {
+      await replyLineMessage(
+        replyToken,
+        `LINE User ID ของคุณคือ:\n${userId}\n\nแนะนำให้กด "เชื่อมบัญชี" แทน ไม่ต้องคัดลอกเอง`,
+      );
+    } else if (text === "เชื่อมบัญชี") {
+      await replyLineMessage(replyToken, await buildLinkCard(userId));
+    }
+    return;
+  }
+
+  if (event.type === "postback" && event.postback?.data) {
+    const params = new URLSearchParams(event.postback.data);
+    switch (params.get("a")) {
+      case "link":
+        await replyLineMessage(replyToken, await buildLinkCard(userId));
+        return;
+      case "contact":
+        await replyLineMessage(replyToken, CONTACT_CARD);
+        return;
+      case "pending":
+        await replyPendingList(userId, replyToken);
+        return;
+    }
+    // Approve/reject cards use the original `action=` format.
+    await handleApprovalPostback(userId, event.postback.data, replyToken);
+  }
+}

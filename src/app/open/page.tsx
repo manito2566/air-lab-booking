@@ -1,7 +1,9 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect } from "react";
+import { Button } from "@/components/ui/Button";
+import { safeNextPath } from "@/lib/firebase/client";
 
 /**
  * Google blocks Sign-In entirely inside embedded webviews like LINE's
@@ -14,35 +16,26 @@ import { Suspense, useEffect, useState } from "react";
 function OpenRedirect() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const requested = searchParams.get("to") ?? "";
-  // Only same-site paths; "//host" or "/\host" would leave the site.
-  const to = /^\/(?![/\\])/.test(requested) ? requested : "/login";
-  const [escapeHref, setEscapeHref] = useState<string | null>(null);
+  const to = safeNextPath(searchParams.get("to"), "/login");
 
   useEffect(() => {
+    if (!/Line\//i.test(navigator.userAgent)) router.replace(to);
+  }, [to, router]);
+
+  // These custom-scheme redirects only break out of LINE's webview when
+  // fired from a real tap (a user gesture) — a navigation started on page
+  // load is silently ignored by iOS/Android — so it runs in the click handler.
+  function openInRealBrowser() {
     const absoluteUrl = `${window.location.origin}${to}`;
     const ua = navigator.userAgent;
-    const isLineBrowser = /Line\//i.test(ua);
-
-    if (!isLineBrowser) {
-      router.replace(to);
-      return;
-    }
-
-    // These custom-scheme redirects only actually break out of LINE's
-    // webview when fired from a real tap (a user gesture) — a JS-triggered
-    // navigation on page load is silently ignored by iOS/Android. So
-    // instead of firing it here, we hand it to the user as the href of a
-    // button they tap themselves.
     if (/iPhone|iPad|iPod/i.test(ua)) {
-      setEscapeHref(absoluteUrl.replace(/^https?:/, (scheme) => `x-safari-${scheme}`));
+      window.location.href = absoluteUrl.replace(/^https?:/, (scheme) => `x-safari-${scheme}`);
     } else if (/Android/i.test(ua)) {
-      const withoutScheme = absoluteUrl.replace(/^https?:\/\//, "");
-      setEscapeHref(`intent://${withoutScheme}#Intent;scheme=https;end`);
+      window.location.href = `intent://${absoluteUrl.replace(/^https?:\/\//, "")}#Intent;scheme=https;end`;
     } else {
-      setEscapeHref(absoluteUrl);
+      window.location.href = absoluteUrl;
     }
-  }, [to, router]);
+  }
 
   return (
     <main className="flex flex-1 items-center justify-center bg-background px-4">
@@ -50,14 +43,9 @@ function OpenRedirect() {
         <p className="text-sm text-muted">
           Google ไม่อนุญาตให้เข้าสู่ระบบในเบราว์เซอร์ของ LINE กดปุ่มด้านล่างเพื่อเปิดในเบราว์เซอร์จริงก่อนครับ
         </p>
-        {escapeHref && (
-          <a
-            href={escapeHref}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover"
-          >
-            เปิดในเบราว์เซอร์
-          </a>
-        )}
+        <Button className="w-full" onClick={openInRealBrowser}>
+          เปิดในเบราว์เซอร์
+        </Button>
         <p className="text-xs text-muted">
           ถ้ากดแล้วไม่เปิด ให้กด ⋯ ที่มุมขวาล่างแล้วเลือก &quot;เปิดด้วยเบราว์เซอร์อื่น&quot;
         </p>

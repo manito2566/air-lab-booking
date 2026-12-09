@@ -1,6 +1,7 @@
 import { getApps, initializeApp, type FirebaseOptions } from "firebase/app";
 import { getAuth } from "firebase/auth";
 import { getFirestore } from "firebase/firestore";
+import { getFunctions } from "firebase/functions";
 
 // Fall back to harmless placeholders so server-side rendering/build (which
 // evaluates this module without real env vars) doesn't crash on an empty
@@ -19,7 +20,14 @@ const app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
 
 export const auth = getAuth(app);
 export const db = getFirestore(app);
+// Callable Cloud Functions are deployed to the default region.
+export const functions = getFunctions(app, "us-central1");
 export default app;
+
+/** Only same-site paths are allowed as redirect targets ("//host" or "/\host" would leave the site). */
+export function safeNextPath(value: string | null | undefined, fallback = "/dashboard"): string {
+  return value && /^\/(?![/\\])/.test(value) ? value : fallback;
+}
 
 /**
  * OAuth client ID for Google Identity Services (the "Sign in with Google"
