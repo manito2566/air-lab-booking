@@ -3,6 +3,7 @@ import { getFirestore } from "firebase-admin/firestore";
 import * as logger from "firebase-functions/logger";
 import { defineSecret } from "firebase-functions/params";
 import { onSchedule } from "firebase-functions/v2/scheduler";
+import { onRequest } from "firebase-functions/v2/https";
 import {
   onDocumentCreated,
   onDocumentUpdated,
@@ -216,3 +217,31 @@ export const checkOverdueAssets = onSchedule(
     }
   },
 );
+
+// ---------------------------------------------------------------------------
+// 4. LINE webhook: logs the sender's LINE User ID for any message/follow
+// event, so staff can read it from Cloud Functions logs and relay it to the
+// user to paste into /settings/line (no LINE Login flow implemented — see
+// functions/README.md). Does not verify the LINE signature and takes no
+// action beyond logging, so a forged request can only add log noise, not
+// read or change any data.
+// ---------------------------------------------------------------------------
+
+interface LineWebhookEvent {
+  type: string;
+  source?: { userId?: string };
+  message?: { type: string; text?: string };
+}
+
+export const lineWebhook = onRequest(async (req, res) => {
+  const events = (req.body?.events ?? []) as LineWebhookEvent[];
+  for (const event of events) {
+    const userId = event.source?.userId;
+    logger.info("lineWebhook: received event", {
+      type: event.type,
+      userId,
+      messageText: event.message?.text,
+    });
+  }
+  res.status(200).send("OK");
+});
