@@ -72,3 +72,45 @@ export async function pushLineMessageToMany(lineUserIds: string[], text: string)
   const unique = Array.from(new Set(lineUserIds.filter(Boolean)));
   await Promise.all(unique.map((id) => pushLineMessage(id, text)));
 }
+
+const LINE_REPLY_URL = "https://api.line.me/v2/bot/message/reply";
+
+/**
+ * Replies to a specific incoming webhook event using its one-time
+ * `replyToken` (free — doesn't count against the push message quota).
+ * Never throws, same failure-swallowing behavior as pushLineMessage.
+ */
+export async function replyLineMessage(replyToken: string, text: string): Promise<void> {
+  const token = process.env.LINE_CHANNEL_ACCESS_TOKEN;
+
+  if (!token) {
+    logger.error("replyLineMessage: LINE_CHANNEL_ACCESS_TOKEN is not set; skipping reply");
+    return;
+  }
+
+  try {
+    const res = await fetch(LINE_REPLY_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        replyToken,
+        messages: [{ type: "text", text }],
+      }),
+    });
+
+    if (!res.ok) {
+      const body = await res.text().catch(() => "<unreadable body>");
+      logger.error("replyLineMessage: LINE API returned a non-OK status", {
+        status: res.status,
+        body,
+      });
+    }
+  } catch (err) {
+    logger.error("replyLineMessage: request to LINE API failed", {
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+}

@@ -8,7 +8,7 @@ import {
   onDocumentCreated,
   onDocumentUpdated,
 } from "firebase-functions/v2/firestore";
-import { pushLineMessage, pushLineMessageToMany } from "./lineClient";
+import { pushLineMessage, pushLineMessageToMany, replyLineMessage } from "./lineClient";
 
 initializeApp();
 const db = getFirestore();
@@ -229,19 +229,34 @@ export const checkOverdueAssets = onSchedule(
 
 interface LineWebhookEvent {
   type: string;
+  replyToken?: string;
   source?: { userId?: string };
   message?: { type: string; text?: string };
 }
 
-export const lineWebhook = onRequest(async (req, res) => {
-  const events = (req.body?.events ?? []) as LineWebhookEvent[];
-  for (const event of events) {
-    const userId = event.source?.userId;
-    logger.info("lineWebhook: received event", {
-      type: event.type,
-      userId,
-      messageText: event.message?.text,
-    });
-  }
-  res.status(200).send("OK");
-});
+export const lineWebhook = onRequest(
+  { secrets: [lineChannelAccessToken] },
+  async (req, res) => {
+    const events = (req.body?.events ?? []) as LineWebhookEvent[];
+    for (const event of events) {
+      const userId = event.source?.userId;
+      logger.info("lineWebhook: received event", {
+        type: event.type,
+        userId,
+        messageText: event.message?.text,
+      });
+
+      // Any text message (including a Rich Menu button's "send message"
+      // action) gets an automatic reply with the sender's LINE User ID, so
+      // users can self-serve it for /settings/line instead of asking staff
+      // to look it up in these logs.
+      if (event.type === "message" && event.message?.type === "text" && event.replyToken && userId) {
+        await replyLineMessage(
+          event.replyToken,
+          `LINE User ID ของคุณคือ:\n${userId}\n\nคัดลอกไปวางที่หน้า "ตั้งค่าการแจ้งเตือนทาง LINE" ในเว็บ AIR Lab Booking เพื่อรับการแจ้งเตือน`,
+        );
+      }
+    }
+    res.status(200).send("OK");
+  },
+);
