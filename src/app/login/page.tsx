@@ -6,7 +6,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/Button";
 
 export default function LoginPage() {
-  const { signInWithGoogle, firebaseUser } = useAuth();
+  const { signInWithGoogle, firebaseUser, signInError } = useAuth();
   const router = useRouter();
 
   if (firebaseUser) {
@@ -36,6 +36,7 @@ export default function LoginPage() {
         <Button className="w-full" onClick={() => signInWithGoogle()}>
           เข้าสู่ระบบด้วย Google
         </Button>
+        {signInError && <p className="text-sm text-danger">{signInError}</p>}
       </div>
     </main>
   );

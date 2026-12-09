@@ -2,8 +2,10 @@
 
 import {
   GoogleAuthProvider,
+  getRedirectResult,
   onAuthStateChanged,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   type User as FirebaseUser,
 } from "firebase/auth";
@@ -22,16 +24,38 @@ interface AuthContextValue {
   firebaseUser: FirebaseUser | null;
   appUser: AppUser | null;
   loading: boolean;
+  signInError: string | null;
   signInWithGoogle: () => Promise<void>;
   signOutUser: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
+/**
+ * Popup-based sign-in is unreliable on mobile browsers and Safari (Safari's
+ * Intelligent Tracking Prevention blocks the cross-window storage access the
+ * popup flow needs, which otherwise surfaces as a confusing
+ * "missing initial state" error) — use a full-page redirect there instead.
+ */
+function shouldUseRedirect(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const ua = navigator.userAgent;
+  const isMobile = /Android|iPhone|iPad|iPod/i.test(ua);
+  const isSafari = /^((?!chrome|android).)*safari/i.test(ua);
+  return isMobile || isSafari;
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
   const [appUser, setAppUser] = useState<AppUser | null>(null);
   const [loading, setLoading] = useState(true);
+  const [signInError, setSignInError] = useState<string | null>(null);
+
+  useEffect(() => {
+    getRedirectResult(auth).catch((err) => {
+      setSignInError(err instanceof Error ? err.message : "เข้าสู่ระบบไม่สำเร็จ กรุณาลองใหม่");
+    });
+  }, []);
 
   useEffect(() => {
     return onAuthStateChanged(auth, async (user) => {
@@ -61,7 +85,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signInWithGoogle = async () => {
-    await signInWithPopup(auth, new GoogleAuthProvider());
+    setSignInError(null);
+    const provider = new GoogleAuthProvider();
+    if (shouldUseRedirect()) {
+      await signInWithRedirect(auth, provider);
+    } else {
+      await signInWithPopup(auth, provider);
+    }
   };
 
   const signOutUser = async () => {
@@ -70,7 +100,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ firebaseUser, appUser, loading, signInWithGoogle, signOutUser }}
+      value={{ firebaseUser, appUser, loading, signInError, signInWithGoogle, signOutUser }}
     >
       {children}
     </AuthContext.Provider>
