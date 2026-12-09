@@ -246,11 +246,11 @@ export const lineWebhook = onRequest(
         messageText: event.message?.text,
       });
 
-      // Any text message (including a Rich Menu button's "send message"
-      // action) gets an automatic reply with the sender's LINE User ID, so
-      // users can self-serve it for /settings/line instead of asking staff
-      // to look it up in these logs.
-      if (event.type === "message" && event.message?.type === "text" && event.replyToken && userId) {
+      // Only the Rich Menu's "รับ User ID" button (which sends this exact
+      // text) gets the User ID reply. Other buttons (e.g. "ติดต่อเจ้าหน้าที่",
+      // which sends a phone number as its own message) must not trigger it.
+      const text = event.message?.text?.trim();
+      if (event.type === "message" && event.message?.type === "text" && event.replyToken && userId && text === "รับ User ID") {
         await replyLineMessage(
           event.replyToken,
           `LINE User ID ของคุณคือ:\n${userId}\n\nคัดลอกไปวางที่หน้า "ตั้งค่าการแจ้งเตือนทาง LINE" ในเว็บ AIR Lab Booking เพื่อรับการแจ้งเตือน`,
