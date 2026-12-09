@@ -4,7 +4,7 @@
   "private": true,
   "description": "Firebase Cloud Functions: LINE Messaging API notifications for AIR Lab Booking",
   "engines": {
-    "node": "20"
+    "node": "22"
   },
   "main": "lib/index.js",
   "scripts": {
@@ -20,7 +20,7 @@
     "firebase-functions": "^7.4.0"
   },
   "devDependencies": {
-    "@types/node": "^20",
+    "@types/node": "^22",
     "typescript": "^5"
   }
 }
