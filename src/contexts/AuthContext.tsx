@@ -32,18 +32,17 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 /**
- * Popup-based sign-in is unreliable on mobile browsers and Safari (Safari's
- * Intelligent Tracking Prevention blocks the cross-window storage access the
- * popup flow needs, which otherwise surfaces as a confusing
- * "missing initial state" error) — use a full-page redirect there instead.
+ * signInWithRedirect is the one that's actually unreliable on Safari: its
+ * round trip through the (cross-origin) authDomain relies on sessionStorage
+ * surviving the navigation, which Safari's Intelligent Tracking Prevention
+ * can wipe, surfacing as "missing initial state". Popup doesn't have that
+ * problem, so it's the default everywhere; redirect is only a fallback for
+ * the few environments that outright block popups (some embedded webviews).
  */
-function shouldUseRedirect(): boolean {
-  if (typeof navigator === "undefined") return false;
-  const ua = navigator.userAgent;
-  const isMobile = /Android|iPhone|iPad|iPod/i.test(ua);
-  const isSafari = /^((?!chrome|android).)*safari/i.test(ua);
-  return isMobile || isSafari;
-}
+const POPUP_UNSUPPORTED_CODES = new Set([
+  "auth/popup-blocked",
+  "auth/operation-not-supported-in-this-environment",
+]);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
@@ -87,10 +86,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signInWithGoogle = async () => {
     setSignInError(null);
     const provider = new GoogleAuthProvider();
-    if (shouldUseRedirect()) {
-      await signInWithRedirect(auth, provider);
-    } else {
+    try {
       await signInWithPopup(auth, provider);
+    } catch (err) {
+      const code = (err as { code?: string }).code;
+      if (code && POPUP_UNSUPPORTED_CODES.has(code)) {
+        await signInWithRedirect(auth, provider);
+        return;
+      }
+      // "auth/popup-closed-by-user" / "auth/cancelled-popup-request" happen
+      // when the user just dismisses the popup — not a real error to show.
+      if (code !== "auth/popup-closed-by-user" && code !== "auth/cancelled-popup-request") {
+        setSignInError(err instanceof Error ? err.message : "เข้าสู่ระบบไม่สำเร็จ กรุณาลองใหม่");
+      }
     }
   };
 
