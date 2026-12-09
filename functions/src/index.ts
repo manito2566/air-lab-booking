@@ -9,8 +9,6 @@ import {
   onDocumentUpdated,
 } from "firebase-functions/v2/firestore";
 import {
-  CONTACT_PHONE,
-  CONTACT_PHONE_DISPLAY,
   isApproverLineUser,
   lineChannelAccessToken,
   lineChannelSecret,
@@ -400,7 +398,7 @@ async function replyPendingList(lineUserId: string, replyToken: string): Promise
 
 const CONTACT_CARD: LineMessage = {
   type: "flex",
-  altText: `ติดต่อเจ้าหน้าที่ AIR Lab โทร ${CONTACT_PHONE_DISPLAY}`,
+  altText: "ติดต่อเจ้าหน้าที่ AIR Lab: พิมพ์ข้อความในแชทนี้ได้เลย",
   contents: {
     type: "bubble",
     body: {
@@ -409,25 +407,18 @@ const CONTACT_CARD: LineMessage = {
       spacing: "sm",
       contents: [
         { type: "text", text: "ติดต่อเจ้าหน้าที่ AIR Lab", weight: "bold", size: "lg" },
-        { type: "text", text: `โทร ${CONTACT_PHONE_DISPLAY}`, size: "md" },
         {
           type: "text",
-          text: "หรือพิมพ์ข้อความทิ้งไว้ในแชทนี้ เจ้าหน้าที่จะตอบกลับ",
+          text: "พิมพ์คำถามหรือเรื่องที่ต้องการติดต่อในแชทนี้ได้เลย เจ้าหน้าที่จะตอบกลับทาง LINE",
           size: "sm",
           wrap: true,
-          color: "#555555",
         },
-      ],
-    },
-    footer: {
-      type: "box",
-      layout: "vertical",
-      contents: [
         {
-          type: "button",
-          style: "primary",
-          color: "#2F9E44",
-          action: { type: "uri", label: "โทรหาเจ้าหน้าที่", uri: `tel:${CONTACT_PHONE}` },
+          type: "text",
+          text: "แจ้งชื่อ และห้อง/อุปกรณ์ที่เกี่ยวข้องมาด้วย จะช่วยให้ตอบได้เร็วขึ้น",
+          size: "xs",
+          wrap: true,
+          color: "#777777",
         },
       ],
     },

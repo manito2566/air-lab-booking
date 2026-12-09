@@ -8,9 +8,6 @@ export const lineChannelSecret = defineSecret("LINE_CHANNEL_SECRET");
 
 export const APP_URL = "https://air-lab-booking--air-lab-booking.asia-southeast1.hosted.app";
 
-export const CONTACT_PHONE = "0997949551";
-export const CONTACT_PHONE_DISPLAY = "099-794-9551";
-
 /** Web app link for use inside LINE: goes through /open so the user escapes LINE's in-app browser (where Google Sign-In is blocked). */
 export function openUrl(path: string): string {
   return `${APP_URL}/open?to=${encodeURIComponent(path)}`;
