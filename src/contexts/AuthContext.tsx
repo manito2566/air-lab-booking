@@ -40,7 +40,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const userRef = doc(db, "users", user.uid);
         const snap = await getDoc(userRef);
         if (snap.exists()) {
-          setAppUser(snap.data() as AppUser);
+          setAppUser({ id: user.uid, ...(snap.data() as Omit<AppUser, "id">) });
         } else {
           // First sign-in: create a users/{uid} profile doc with a safe
           // default role. Without this, no user doc ever exists, so no one
