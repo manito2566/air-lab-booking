@@ -20,3 +20,13 @@ const app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
 export const auth = getAuth(app);
 export const db = getFirestore(app);
 export default app;
+
+/**
+ * OAuth client ID for Google Identity Services (the "Sign in with Google"
+ * button) — same client Firebase's Google provider already uses, from
+ * Firebase Console > Authentication > Sign-in method > Google > Web SDK
+ * configuration. Not a secret (it's a public OAuth client identifier, safe
+ * to ship to the browser).
+ */
+export const GOOGLE_CLIENT_ID =
+  process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || "build-placeholder-client-id";

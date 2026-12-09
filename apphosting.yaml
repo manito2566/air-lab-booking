@@ -38,3 +38,8 @@ env:
     availability:
       - BUILD
       - RUNTIME
+  - variable: NEXT_PUBLIC_GOOGLE_CLIENT_ID
+    value: "454558583054-nqhll47s5t27q2qd0r1f4f8qp21qn9a4.apps.googleusercontent.com"
+    availability:
+      - BUILD
+      - RUNTIME

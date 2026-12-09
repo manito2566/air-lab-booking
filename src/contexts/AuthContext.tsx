@@ -4,6 +4,7 @@ import {
   GoogleAuthProvider,
   getRedirectResult,
   onAuthStateChanged,
+  signInWithCredential,
   signInWithPopup,
   signInWithRedirect,
   signOut,
@@ -26,6 +27,7 @@ interface AuthContextValue {
   loading: boolean;
   signInError: string | null;
   signInWithGoogle: () => Promise<void>;
+  signInWithGoogleCredential: (idToken: string) => Promise<void>;
   signOutUser: () => Promise<void>;
 }
 
@@ -102,13 +104,39 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  /**
+   * Primary sign-in path: takes the ID token JWT from Google Identity
+   * Services' "Sign in with Google" button (see /login) and exchanges it
+   * for a Firebase credential directly — no popup or redirect through
+   * Firebase's authDomain at all, so it sidesteps the cross-origin
+   * storage issues that break signInWithPopup/signInWithRedirect on
+   * Safari and in-app browsers when the app's own domain differs from
+   * authDomain (as it does on Firebase App Hosting's *.hosted.app URLs).
+   */
+  const signInWithGoogleCredential = async (idToken: string) => {
+    setSignInError(null);
+    try {
+      await signInWithCredential(auth, GoogleAuthProvider.credential(idToken));
+    } catch (err) {
+      setSignInError(err instanceof Error ? err.message : "เข้าสู่ระบบไม่สำเร็จ กรุณาลองใหม่");
+    }
+  };
+
   const signOutUser = async () => {
     await signOut(auth);
   };
 
   return (
     <AuthContext.Provider
-      value={{ firebaseUser, appUser, loading, signInError, signInWithGoogle, signOutUser }}
+      value={{
+        firebaseUser,
+        appUser,
+        loading,
+        signInError,
+        signInWithGoogle,
+        signInWithGoogleCredential,
+        signOutUser,
+      }}
     >
       {children}
     </AuthContext.Provider>
