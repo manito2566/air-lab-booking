@@ -1,3 +1,4 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
 import * as logger from "firebase-functions/logger";
@@ -8,13 +9,22 @@ import {
   onDocumentCreated,
   onDocumentUpdated,
 } from "firebase-functions/v2/firestore";
-import { pushLineMessage, pushLineMessageToMany, replyLineMessage } from "./lineClient";
+import {
+  pushLineMessage,
+  pushLineMessageToMany,
+  replyLineMessage,
+  type LineMessage,
+} from "./lineClient";
 
 initializeApp();
 const db = getFirestore();
 
 /** Declared once and attached to every trigger that needs to push LINE messages. */
 const lineChannelAccessToken = defineSecret("LINE_CHANNEL_ACCESS_TOKEN");
+/** Used to verify that webhook requests really come from LINE (X-Line-Signature). */
+const lineChannelSecret = defineSecret("LINE_CHANNEL_SECRET");
+
+const APP_URL = "https://air-lab-booking--air-lab-booking.asia-southeast1.hosted.app";
 
 // ---------------------------------------------------------------------------
 // Shared, minimal mirrors of src/lib/types.ts. Kept local (not imported from
@@ -94,9 +104,101 @@ function formatThaiDateTime(iso: string): string {
 }
 
 const STATUS_TEXT_TH: Record<string, string> = {
+  pending_approval: "รออนุมัติ",
   approved: "อนุมัติแล้ว",
   rejected: "ถูกปฏิเสธ",
+  cancelled: "ยกเลิกแล้ว",
+  completed: "เสร็จสิ้นแล้ว",
+  no_show: "ไม่มาใช้ห้อง",
 };
+
+/** YYYY-MM-DD of an ISO timestamp in Bangkok time, matching the /bookings page's ?date= param. */
+function bangkokDate(iso: string): string {
+  return new Date(iso).toLocaleDateString("en-CA", { timeZone: "Asia/Bangkok" });
+}
+
+/** Links through /open so LINE's in-app browser (where Google Sign-In is blocked) is escaped first. */
+function bookingDayUrl(booking: BookingDoc): string {
+  const path = `/bookings?roomId=${encodeURIComponent(booking.roomId)}&date=${bangkokDate(booking.start)}`;
+  return `${APP_URL}/open?to=${encodeURIComponent(path)}`;
+}
+
+async function getUserName(userId: string): Promise<string> {
+  const snap = await db.collection("users").doc(userId).get();
+  const data = snap.data() as AppUserDoc | undefined;
+  return data?.name || data?.email || "ไม่ทราบชื่อ";
+}
+
+function buildApprovalRequestMessage(
+  bookingId: string,
+  booking: BookingDoc,
+  roomName: string,
+  requesterName: string,
+): LineMessage {
+  const timeText = `${formatThaiDateTime(booking.start)} - ${formatThaiDateTime(booking.end)}`;
+  const bodyContents: LineMessage[] = [
+    { type: "text", text: "คำขอใช้ห้อง (รออนุมัติ)", weight: "bold", size: "sm", color: "#E8590C" },
+    { type: "text", text: roomName, weight: "bold", size: "lg", wrap: true },
+    { type: "text", text: `ผู้ขอ: ${requesterName}`, size: "sm", wrap: true },
+    { type: "text", text: timeText, size: "sm", wrap: true, color: "#555555" },
+  ];
+  if (booking.note) {
+    bodyContents.push({ type: "text", text: `หมายเหตุ: ${booking.note}`, size: "sm", wrap: true, color: "#555555" });
+  }
+
+  return {
+    type: "flex",
+    altText: `มีคำขอใช้${roomName}ใหม่ (รออนุมัติ) จาก ${requesterName}`,
+    contents: {
+      type: "bubble",
+      body: { type: "box", layout: "vertical", spacing: "sm", contents: bodyContents },
+      footer: {
+        type: "box",
+        layout: "vertical",
+        spacing: "sm",
+        contents: [
+          {
+            type: "box",
+            layout: "horizontal",
+            spacing: "sm",
+            contents: [
+              {
+                type: "button",
+                style: "primary",
+                color: "#2F9E44",
+                height: "sm",
+                action: {
+                  type: "postback",
+                  label: "อนุมัติ",
+                  data: `action=approve&bookingId=${bookingId}`,
+                  displayText: "อนุมัติ",
+                },
+              },
+              {
+                type: "button",
+                style: "primary",
+                color: "#E03131",
+                height: "sm",
+                action: {
+                  type: "postback",
+                  label: "ปฏิเสธ",
+                  data: `action=reject&bookingId=${bookingId}`,
+                  displayText: "ปฏิเสธ",
+                },
+              },
+            ],
+          },
+          {
+            type: "button",
+            style: "secondary",
+            height: "sm",
+            action: { type: "uri", label: "ดูตารางในเว็บ", uri: bookingDayUrl(booking) },
+          },
+        ],
+      },
+    },
+  };
+}
 
 // ---------------------------------------------------------------------------
 // 1. Notify the booking's owner when staff/instructor approves or rejects it.
@@ -138,8 +240,9 @@ export const onOpenLabRequest = onDocumentCreated(
     if (!booking) return;
     if (booking.type !== "open_lab" || booking.status !== "pending_approval") return;
 
-    const [roomName, approversSnap] = await Promise.all([
+    const [roomName, requesterName, approversSnap] = await Promise.all([
       getRoomName(booking.roomId),
+      getUserName(booking.userId),
       db.collection("users").where("role", "in", ["staff", "instructor"]).get(),
     ]);
 
@@ -149,12 +252,10 @@ export const onOpenLabRequest = onDocumentCreated(
 
     if (lineUserIds.length === 0) return;
 
-    const text =
-      `มีคำขอใช้${roomName}ใหม่ (รออนุมัติ)\n` +
-      `${formatThaiDateTime(booking.start)} - ${formatThaiDateTime(booking.end)}\n` +
-      `กรุณาเข้าระบบเพื่อพิจารณาอนุมัติ`;
-
-    await pushLineMessageToMany(lineUserIds, text);
+    await pushLineMessageToMany(
+      lineUserIds,
+      buildApprovalRequestMessage(event.params.bookingId, booking, roomName, requesterName),
+    );
   },
 );
 
@@ -219,12 +320,16 @@ export const checkOverdueAssets = onSchedule(
 );
 
 // ---------------------------------------------------------------------------
-// 4. LINE webhook: logs the sender's LINE User ID for any message/follow
-// event, so staff can read it from Cloud Functions logs and relay it to the
-// user to paste into /settings/line (no LINE Login flow implemented — see
-// functions/README.md). Does not verify the LINE signature and takes no
-// action beyond logging, so a forged request can only add log noise, not
-// read or change any data.
+// 4. LINE webhook:
+//    - "รับ User ID" text (Rich Menu button) → replies with the sender's
+//      LINE User ID, to paste into /settings/line.
+//    - Postback from the อนุมัติ/ปฏิเสธ buttons on a new-request message →
+//      approves/rejects the booking, if the sender's LINE User ID belongs to
+//      a staff/instructor account. onBookingStatusChange then notifies the
+//      requester as usual.
+//    Because postbacks change data, every request must carry a valid
+//    X-Line-Signature (HMAC of the raw body with the channel secret);
+//    anything else is rejected before any event is processed.
 // ---------------------------------------------------------------------------
 
 interface LineWebhookEvent {
@@ -232,11 +337,81 @@ interface LineWebhookEvent {
   replyToken?: string;
   source?: { userId?: string };
   message?: { type: string; text?: string };
+  postback?: { data?: string };
+}
+
+function isValidLineSignature(rawBody: Buffer, signature: string | undefined, secret: string): boolean {
+  if (!signature || !secret) return false;
+  const expected = createHmac("sha256", secret).update(rawBody).digest();
+  const given = Buffer.from(signature, "base64");
+  return given.length === expected.length && timingSafeEqual(given, expected);
+}
+
+async function handleApprovalPostback(lineUserId: string, data: string, replyToken: string): Promise<void> {
+  const params = new URLSearchParams(data);
+  const action = params.get("action");
+  const bookingId = params.get("bookingId");
+  if ((action !== "approve" && action !== "reject") || !bookingId) return;
+
+  // A person may have more than one app account linked to the same LINE
+  // User ID (e.g. personal + university Google account); any approver
+  // account among them is enough.
+  const linkedUsers = await db.collection("users").where("lineUserId", "==", lineUserId).get();
+  const isApprover = linkedUsers.docs.some((d) => {
+    const role = (d.data() as AppUserDoc).role;
+    return role === "staff" || role === "instructor";
+  });
+  if (!isApprover) {
+    await replyLineMessage(
+      replyToken,
+      "คุณไม่มีสิทธิ์อนุมัติคำขอนี้\n(ต้องเป็นบัญชีเจ้าหน้าที่/อาจารย์ที่ตั้งค่า LINE User ID ไว้ในเว็บแล้ว)",
+    );
+    return;
+  }
+
+  const newStatus: BookingStatus = action === "approve" ? "approved" : "rejected";
+  const bookingRef = db.collection("bookings").doc(bookingId);
+  const result = await db.runTransaction(async (tx) => {
+    const snap = await tx.get(bookingRef);
+    if (!snap.exists) return { kind: "missing" as const };
+    const booking = snap.data() as BookingDoc;
+    if (booking.status !== "pending_approval") return { kind: "already_handled" as const, booking };
+    tx.update(bookingRef, { status: newStatus });
+    return { kind: "updated" as const, booking };
+  });
+
+  if (result.kind === "missing") {
+    await replyLineMessage(replyToken, "ไม่พบคำขอนี้แล้ว (ผู้ขออาจยกเลิกไปแล้ว)");
+    return;
+  }
+
+  const roomName = await getRoomName(result.booking.roomId);
+  const timeText = `${formatThaiDateTime(result.booking.start)} - ${formatThaiDateTime(result.booking.end)}`;
+
+  if (result.kind === "already_handled") {
+    const current = STATUS_TEXT_TH[result.booking.status] ?? result.booking.status;
+    await replyLineMessage(
+      replyToken,
+      `คำขอใช้${roomName}\n${timeText}\nถูกจัดการไปแล้ว (สถานะปัจจุบัน: ${current})`,
+    );
+    return;
+  }
+
+  await replyLineMessage(
+    replyToken,
+    `${newStatus === "approved" ? "✅ อนุมัติ" : "❌ ปฏิเสธ"}คำขอใช้${roomName}เรียบร้อย\n${timeText}\nระบบจะแจ้งผลให้ผู้ขอทราบอัตโนมัติ`,
+  );
 }
 
 export const lineWebhook = onRequest(
-  { secrets: [lineChannelAccessToken] },
+  { secrets: [lineChannelAccessToken, lineChannelSecret] },
   async (req, res) => {
+    if (!isValidLineSignature(req.rawBody, req.get("x-line-signature"), lineChannelSecret.value())) {
+      logger.warn("lineWebhook: rejected request with missing/invalid X-Line-Signature");
+      res.status(401).send("Invalid signature");
+      return;
+    }
+
     const events = (req.body?.events ?? []) as LineWebhookEvent[];
     for (const event of events) {
       const userId = event.source?.userId;
@@ -255,6 +430,10 @@ export const lineWebhook = onRequest(
           event.replyToken,
           `LINE User ID ของคุณคือ:\n${userId}\n\nคัดลอกไปวางที่หน้า "ตั้งค่าการแจ้งเตือนทาง LINE" ในเว็บ AIR Lab Booking เพื่อรับการแจ้งเตือน`,
         );
+      }
+
+      if (event.type === "postback" && event.postback?.data && event.replyToken && userId) {
+        await handleApprovalPostback(userId, event.postback.data, event.replyToken);
       }
     }
     res.status(200).send("OK");

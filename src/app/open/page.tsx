@@ -14,7 +14,9 @@ import { Suspense, useEffect, useState } from "react";
 function OpenRedirect() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const to = searchParams.get("to") ?? "/login";
+  const requested = searchParams.get("to") ?? "";
+  // Only same-site paths; "//host" or "/\host" would leave the site.
+  const to = /^\/(?![/\\])/.test(requested) ? requested : "/login";
   const [escapeHref, setEscapeHref] = useState<string | null>(null);
 
   useEffect(() => {

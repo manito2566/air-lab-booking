@@ -16,13 +16,20 @@ import * as logger from "firebase-functions/logger";
  */
 const LINE_PUSH_URL = "https://api.line.me/v2/bot/message/push";
 
+/** A raw LINE message object (text, flex, ...); plain strings are sent as text messages. */
+export type LineMessage = Record<string, unknown>;
+
+function toLineMessage(message: string | LineMessage): LineMessage {
+  return typeof message === "string" ? { type: "text", text: message } : message;
+}
+
 /**
- * Sends a single text message to a LINE user via the Messaging API's push
+ * Sends a single message to a LINE user via the Messaging API's push
  * endpoint. Never throws — a failed push (missing token, invalid user id,
  * LINE API error, network error, etc.) is logged and swallowed so it can
  * never crash the Firestore trigger or scheduled function that called it.
  */
-export async function pushLineMessage(lineUserId: string, text: string): Promise<void> {
+export async function pushLineMessage(lineUserId: string, message: string | LineMessage): Promise<void> {
   const token = process.env.LINE_CHANNEL_ACCESS_TOKEN;
 
   if (!token) {
@@ -47,7 +54,7 @@ export async function pushLineMessage(lineUserId: string, text: string): Promise
       },
       body: JSON.stringify({
         to: lineUserId,
-        messages: [{ type: "text", text }],
+        messages: [toLineMessage(message)],
       }),
     });
 
@@ -67,10 +74,13 @@ export async function pushLineMessage(lineUserId: string, text: string): Promise
   }
 }
 
-/** Pushes the same text to several LINE users, in parallel, ignoring individual failures. */
-export async function pushLineMessageToMany(lineUserIds: string[], text: string): Promise<void> {
+/** Pushes the same message to several LINE users, in parallel, ignoring individual failures. */
+export async function pushLineMessageToMany(
+  lineUserIds: string[],
+  message: string | LineMessage,
+): Promise<void> {
   const unique = Array.from(new Set(lineUserIds.filter(Boolean)));
-  await Promise.all(unique.map((id) => pushLineMessage(id, text)));
+  await Promise.all(unique.map((id) => pushLineMessage(id, message)));
 }
 
 const LINE_REPLY_URL = "https://api.line.me/v2/bot/message/reply";
