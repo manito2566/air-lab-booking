@@ -1,130 +1,277 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
+import { QrCameraScanner } from "@/components/QrCameraScanner";
 import { RequireAuth } from "@/components/RequireAuth";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { Label, Select } from "@/components/ui/Input";
 import { useAuth } from "@/contexts/AuthContext";
-import { logEntry, subscribeRooms } from "@/lib/access-log/api";
-import type { AccessLogAction } from "@/lib/types";
-import type { Room } from "@/lib/types";
+import { logEntry, subscribeMyTodayAccessLogs, subscribeRooms } from "@/lib/access-log/api";
+import { extractRoomId } from "@/lib/access-log/qr";
+import { qrLinkParam } from "@/lib/qr-link";
+import type { AccessLog, AccessLogAction, Room } from "@/lib/types";
 
-function AccessLogForm() {
+function formatTime(iso: string): string {
+  return new Date(iso).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" });
+}
+
+interface LogResult {
+  roomId: string;
+  action: AccessLogAction;
+  matchedBooking: boolean;
+  at: string;
+}
+
+function AccessLogContent() {
   const { appUser } = useAuth();
-  const [rooms, setRooms] = useState<Room[]>([]);
-  const [roomId, setRoomId] = useState<string>("");
+  const userId = appUser?.id ?? null;
+  const isStaff = appUser?.role === "staff" || appUser?.role === "instructor";
+  const router = useRouter();
+  const roomParam = useSearchParams().get("room");
+
+  // Room comes from the door QR link (?room=), a scan on this page, or the
+  // list; `override` wins over the URL once the user picks/scans here.
+  const [override, setOverride] = useState<{ roomId: string | null } | null>(null);
+  const roomId = override ? override.roomId : roomParam;
+
+  const [rooms, setRooms] = useState<Room[] | null>(null);
+  const [myLogs, setMyLogs] = useState<AccessLog[] | null>(null);
+  const [logsError, setLogsError] = useState<string | null>(null);
+  const [scanKey, setScanKey] = useState(0);
+  const [scanError, setScanError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState<AccessLogAction | null>(null);
-  const [result, setResult] = useState<
-    | { action: AccessLogAction; matchedBooking: boolean; roomName: string }
-    | null
-  >(null);
+  const [result, setResult] = useState<LogResult | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    const unsubscribe = subscribeRooms((list) => {
-      setRooms(list);
-      setRoomId((current) => current || list[0]?.id || "");
-    });
-    return unsubscribe;
-  }, []);
+  useEffect(() => subscribeRooms(setRooms), []);
 
-  const handleLog = async (action: AccessLogAction) => {
-    if (!appUser || !roomId) return;
+  useEffect(() => {
+    if (!userId) return;
+    return subscribeMyTodayAccessLogs(userId, setMyLogs, (err) => {
+      console.error("subscribeMyTodayAccessLogs", err);
+      setLogsError("โหลดสถานะการเข้า-ออกไม่สำเร็จ (ถ้าเพิ่ง deploy ให้รอสร้าง index สักครู่)");
+    });
+  }, [userId]);
+
+  const roomName = (id: string) => rooms?.find((r) => r.id === id)?.name ?? "ห้อง";
+  const room = roomId && rooms ? (rooms.find((r) => r.id === roomId) ?? null) : null;
+  const unknownRoom = roomId !== null && rooms !== null && room === null;
+
+  // My latest action per room today → rooms I'm currently inside.
+  const latestByRoom = new Map<string, AccessLog>();
+  for (const log of myLogs ?? []) {
+    if (!latestByRoom.has(log.roomId)) latestByRoom.set(log.roomId, log);
+  }
+  const roomsImIn = Array.from(latestByRoom.values()).filter((l) => l.action === "in");
+  const latestHere = roomId ? latestByRoom.get(roomId) : undefined;
+  const isInside = latestHere?.action === "in";
+  const nextAction: AccessLogAction = isInside ? "out" : "in";
+  const statusReady = myLogs !== null || logsError !== null;
+
+  function chooseRoom(id: string | null) {
+    setOverride({ roomId: id });
+    setResult(null);
+    setError(null);
+    setScanError(null);
+    router.replace(id ? `/access-log?room=${encodeURIComponent(id)}` : "/access-log");
+  }
+
+  function handleDecode(text: string) {
+    const id = extractRoomId(text);
+    if (id) {
+      chooseRoom(id);
+      return;
+    }
+    setScanError(
+      qrLinkParam(text, "code")
+        ? "นี่คือ QR ของอุปกรณ์ ใช้เมนู \"ยืม-คืนอุปกรณ์\" แทน"
+        : "QR นี้ไม่ใช่ QR ประตูห้องของ AIR Lab"
+    );
+  }
+
+  function rescan() {
+    setScanError(null);
+    setScanKey((k) => k + 1);
+  }
+
+  async function handleLog(action: AccessLogAction) {
+    if (!userId || !roomId) return;
     setSubmitting(action);
     setError(null);
+    setResult(null);
     try {
-      const { matchedBooking } = await logEntry(appUser.id, roomId, action);
-      const roomName = rooms.find((r) => r.id === roomId)?.name ?? roomId;
-      setResult({ action, matchedBooking, roomName });
-    } catch {
+      const { matchedBooking } = await logEntry(userId, roomId, action);
+      setResult({ roomId, action, matchedBooking, at: new Date().toISOString() });
+    } catch (err) {
+      console.error("logEntry", err);
       setError("บันทึกไม่สำเร็จ กรุณาลองใหม่อีกครั้ง");
     } finally {
       setSubmitting(null);
     }
-  };
+  }
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex items-center justify-between">
+    <div className="mx-auto flex max-w-2xl flex-col gap-6">
+      <div className="flex items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold text-foreground">บันทึกเข้า-ออกห้อง</h1>
-          <p className="mt-1 text-sm text-muted">สแกนเข้า/ออกเมื่อเริ่มและเลิกใช้ห้องปฏิบัติการ</p>
+          <p className="mt-1 text-sm text-muted">สแกน QR ที่ประตูห้อง แล้วกดปุ่มเดียว</p>
         </div>
         <Link href="/dashboard" className="text-sm text-muted underline hover:text-foreground">
           กลับหน้าหลัก
         </Link>
       </div>
 
-      <Card className="flex flex-col gap-4">
-        <Label htmlFor="room">
-          เลือกห้อง
-          {rooms.length === 0 ? (
-            <p className="mt-1 text-sm text-muted">ไม่พบข้อมูลห้อง</p>
-          ) : (
-            <Select
-              id="room"
-              value={roomId}
-              onChange={(e) => {
-                setRoomId(e.target.value);
-                setResult(null);
-                setError(null);
-              }}
-            >
-              {rooms.map((room) => (
-                <option key={room.id} value={room.id}>
-                  {room.name}
-                </option>
+      {logsError && <Card className="border-warning/30 bg-warning/5 text-sm text-warning">{logsError}</Card>}
+
+      {roomId === null ? (
+        <>
+          {roomsImIn.length > 0 && (
+            <Card className="flex flex-col gap-3 border-success/30 bg-success/5">
+              <p className="text-sm font-medium text-foreground">คุณยังอยู่ในห้อง</p>
+              {roomsImIn.map((log) => (
+                <div key={log.roomId} className="flex items-center justify-between gap-3">
+                  <span className="text-sm text-foreground">
+                    {roomName(log.roomId)} <span className="text-muted">(เข้า {formatTime(log.timestamp)})</span>
+                  </span>
+                  <Button variant="secondary" onClick={() => chooseRoom(log.roomId)}>
+                    บันทึกออก
+                  </Button>
+                </div>
               ))}
-            </Select>
+            </Card>
           )}
-        </Label>
 
-        <div className="grid grid-cols-2 gap-3">
-          <Button
-            disabled={!roomId || submitting !== null}
-            onClick={() => handleLog("in")}
-          >
-            {submitting === "in" ? "กำลังบันทึก..." : "สแกนเข้า"}
-          </Button>
-          <Button
-            variant="secondary"
-            disabled={!roomId || submitting !== null}
-            onClick={() => handleLog("out")}
-          >
-            {submitting === "out" ? "กำลังบันทึก..." : "สแกนออก"}
-          </Button>
-        </div>
-      </Card>
+          <section className="flex flex-col gap-3">
+            <h2 className="text-center text-base font-medium text-foreground">สแกน QR ที่ประตูห้อง</h2>
+            {scanError ? (
+              <Card className="flex flex-col gap-2 border-danger/30 bg-danger/10">
+                <span className="text-sm text-danger">{scanError}</span>
+                <button type="button" onClick={rescan} className="self-start text-sm text-danger underline">
+                  สแกนใหม่
+                </button>
+              </Card>
+            ) : (
+              <QrCameraScanner
+                key={scanKey}
+                onDecode={handleDecode}
+                hint="วาง QR ที่ติดหน้าห้องให้อยู่ในกรอบ"
+                returnPath="/access-log"
+              />
+            )}
+          </section>
 
-      {error && (
-        <Card className="border-danger/30 bg-danger/5 text-sm text-danger">{error}</Card>
+          <Card className="flex flex-col gap-3">
+            <p className="text-sm font-medium text-foreground">หรือเลือกห้องเอง</p>
+            {rooms === null ? (
+              <p className="text-sm text-muted">กำลังโหลด...</p>
+            ) : rooms.length === 0 ? (
+              <p className="text-sm text-muted">ไม่พบข้อมูลห้อง</p>
+            ) : (
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {rooms.map((r) => (
+                  <button
+                    key={r.id}
+                    type="button"
+                    onClick={() => chooseRoom(r.id)}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-border bg-background px-4 py-3 text-left text-sm text-foreground hover:border-primary"
+                  >
+                    {r.name}
+                    {latestByRoom.get(r.id)?.action === "in" && <Badge tone="success">อยู่ในห้อง</Badge>}
+                  </button>
+                ))}
+              </div>
+            )}
+          </Card>
+
+          {isStaff && rooms && rooms.length > 0 && (
+            <Card className="flex flex-col gap-2">
+              <p className="text-sm font-medium text-foreground">ใครอยู่ในห้องตอนนี้ (เจ้าหน้าที่)</p>
+              <div className="flex flex-wrap gap-3 text-sm">
+                {rooms.map((r) => (
+                  <Link key={r.id} href={`/access-log/room/${r.id}`} className="text-primary underline">
+                    {r.name}
+                  </Link>
+                ))}
+              </div>
+            </Card>
+          )}
+        </>
+      ) : unknownRoom ? (
+        <Card className="flex flex-col gap-2 border-danger/30 bg-danger/10">
+          <span className="text-sm text-danger">ไม่พบห้องนี้ในระบบ (QR อาจเก่าหรือห้องถูกลบไปแล้ว)</span>
+          <button type="button" onClick={() => chooseRoom(null)} className="self-start text-sm text-danger underline">
+            เลือกห้องใหม่
+          </button>
+        </Card>
+      ) : (
+        <Card className="flex flex-col gap-5">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-xs text-muted">ห้อง</p>
+              <p className="text-xl font-semibold text-foreground">{room?.name ?? "กำลังโหลด..."}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => chooseRoom(null)}
+              className="text-sm text-muted underline hover:text-foreground"
+            >
+              เปลี่ยนห้อง
+            </button>
+          </div>
+
+          <p className="text-sm text-foreground">
+            {!statusReady
+              ? "กำลังโหลดสถานะ..."
+              : isInside && latestHere
+                ? `คุณอยู่ในห้องนี้ตั้งแต่ ${formatTime(latestHere.timestamp)}`
+                : "คุณยังไม่ได้อยู่ในห้องนี้"}
+          </p>
+
+          <Button
+            className="py-4! text-base!"
+            disabled={!statusReady || !room || submitting !== null}
+            onClick={() => handleLog(nextAction)}
+          >
+            {submitting ? "กำลังบันทึก..." : nextAction === "in" ? "บันทึกเข้าห้อง" : "บันทึกออกจากห้อง"}
+          </Button>
+
+          <button
+            type="button"
+            disabled={!statusReady || !room || submitting !== null}
+            onClick={() => handleLog(nextAction === "in" ? "out" : "in")}
+            className="self-center text-xs text-muted underline hover:text-foreground disabled:opacity-50"
+          >
+            สถานะไม่ถูกต้อง? บันทึก{nextAction === "in" ? "ออก" : "เข้า"}แทน
+          </button>
+        </Card>
       )}
 
-      {result && (
-        <Card
-          className={
-            result.matchedBooking
-              ? "border-success/30 bg-success/5"
-              : "border-warning/30 bg-warning/5"
-          }
-        >
+      {error && <Card className="border-danger/30 bg-danger/5 text-sm text-danger">{error}</Card>}
+
+      {result && result.roomId === roomId && (
+        <Card className={result.matchedBooking ? "border-success/30 bg-success/5" : "border-warning/30 bg-warning/5"}>
           <div className="flex flex-col gap-2">
             <p className="text-sm font-medium text-foreground">
-              บันทึก{result.action === "in" ? "เข้า" : "ออก"}ห้อง {result.roomName} เรียบร้อยแล้ว
+              บันทึก{result.action === "in" ? "เข้า" : "ออกจาก"}ห้อง {roomName(result.roomId)} แล้ว เวลา{" "}
+              {formatTime(result.at)}
             </p>
             {result.matchedBooking ? (
               <Badge tone="success" className="w-fit">ตรงกับการจอง</Badge>
             ) : (
               <div className="flex flex-col gap-1">
                 <Badge tone="warning" className="w-fit">ไม่พบการจองที่ตรงกัน</Badge>
-                <p className="text-sm text-muted">
-                  ⚠️ ไม่พบการจองที่ตรงกับช่วงเวลานี้ — เจ้าหน้าที่จะได้รับการแจ้งเตือน
-                </p>
+                {result.action === "in" && !isStaff && (
+                  <p className="text-sm text-muted">ไม่พบการจองในช่วงเวลานี้ ระบบแจ้งเจ้าหน้าที่ทาง LINE แล้ว</p>
+                )}
               </div>
+            )}
+            {result.action === "out" && (
+              <p className="text-xs text-muted">ถ้ายืมอุปกรณ์ไป อย่าลืมสแกนคืนที่เมนู &quot;ยืม-คืนอุปกรณ์&quot;</p>
             )}
           </div>
         </Card>
@@ -137,7 +284,9 @@ export default function AccessLogPage() {
   return (
     <RequireAuth>
       <AppShell>
-        <AccessLogForm />
+        <Suspense fallback={<p className="p-6 text-center text-sm text-muted">กำลังโหลด...</p>}>
+          <AccessLogContent />
+        </Suspense>
       </AppShell>
     </RequireAuth>
   );

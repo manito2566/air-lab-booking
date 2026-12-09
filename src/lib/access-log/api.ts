@@ -12,8 +12,16 @@ import { db } from "@/lib/firebase/client";
 import type { AccessLog, AccessLogAction, Booking, Room } from "@/lib/types";
 
 /**
+ * Check-in may happen a little before the booking starts and check-out a
+ * little after it ends and still count as matching. Keep in sync with
+ * ACCESS_GRACE_MINUTES in functions/src/accessLog.ts, which re-checks every
+ * log server-side.
+ */
+export const ACCESS_GRACE_MINUTES = 15;
+
+/**
  * Finds an approved booking for this user/room whose [start, end) window
- * contains `at`. Queried directly against the shared `bookings` collection
+ * (widened by ACCESS_GRACE_MINUTES) contains `at`. Queried directly against the shared `bookings` collection
  * (no dependency on another module) using the `Booking` type from
  * `src/lib/types.ts`.
  */
@@ -31,10 +39,11 @@ async function findMatchingBooking(
   );
   const snap = await getDocs(q);
 
-  const nowIso = at.toISOString();
+  const now = at.getTime();
+  const grace = ACCESS_GRACE_MINUTES * 60 * 1000;
   for (const docSnap of snap.docs) {
     const data = docSnap.data() as Omit<Booking, "id">;
-    if (data.start <= nowIso && nowIso < data.end) {
+    if (Date.parse(data.start) - grace <= now && now < Date.parse(data.end) + grace) {
       return { id: docSnap.id, ...data };
     }
   }
@@ -137,4 +146,31 @@ export function currentlyIn(logs: AccessLog[]): AccessLog[] {
     }
   }
   return Array.from(latestByUser.values()).filter((l) => l.action === "in");
+}
+
+/**
+ * Live view of `userId`'s own access logs since local midnight, newest
+ * first. Needs the composite index (userId, timestamp) from
+ * firestore.indexes.json.
+ */
+export function subscribeMyTodayAccessLogs(
+  userId: string,
+  onChange: (logs: AccessLog[]) => void,
+  onError?: (err: Error) => void,
+): Unsubscribe {
+  const q = query(
+    collection(db, "accessLogs"),
+    where("userId", "==", userId),
+    where("timestamp", ">=", startOfTodayIso()),
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const logs = snap.docs
+        .map((d) => ({ id: d.id, ...(d.data() as Omit<AccessLog, "id">) }))
+        .sort((a, b) => b.timestamp.localeCompare(a.timestamp));
+      onChange(logs);
+    },
+    (err) => onError?.(err),
+  );
 }

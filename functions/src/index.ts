@@ -12,8 +12,10 @@ import {
   isApproverLineUser,
   lineChannelAccessToken,
   lineChannelSecret,
+  NOT_APPROVER_TEXT,
   openUrl,
 } from "./config";
+import { replyWhoIsIn } from "./accessLog";
 import { buildLinkCard } from "./lineLink";
 import {
   pushLineMessage,
@@ -27,6 +29,7 @@ const db = getFirestore();
 
 export { linkLineAccount } from "./lineLink";
 export { setupLineRichMenus, syncLineRichMenu } from "./richMenu";
+export { onAccessLogCreated, remindCheckout } from "./accessLog";
 
 // ---------------------------------------------------------------------------
 // Shared, minimal mirrors of src/lib/types.ts. Kept local (not imported from
@@ -356,9 +359,6 @@ function isValidLineSignature(rawBody: Buffer, signature: string | undefined, se
   return given.length === expected.length && timingSafeEqual(given, expected);
 }
 
-const NOT_APPROVER_TEXT =
-  "เมนูนี้สำหรับเจ้าหน้าที่/อาจารย์เท่านั้น\nถ้าคุณเป็นเจ้าหน้าที่ กด \"เชื่อมบัญชี\" แล้วเข้าสู่ระบบด้วยบัญชีเจ้าหน้าที่";
-
 const MAX_CAROUSEL = 12;
 
 async function replyPendingList(lineUserId: string, replyToken: string): Promise<void> {
@@ -539,6 +539,9 @@ async function handleLineEvent(event: LineWebhookEvent): Promise<void> {
         return;
       case "pending":
         await replyPendingList(userId, replyToken);
+        return;
+      case "whoin":
+        await replyWhoIsIn(userId, replyToken);
         return;
     }
     // Approve/reject cards use the original `action=` format.

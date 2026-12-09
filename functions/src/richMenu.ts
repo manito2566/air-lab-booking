@@ -76,7 +76,7 @@ const MENUS = {
         ...staffTabs,
         cell(0, 0, postback("รออนุมัติ", "a=pending")),
         cell(0, 1, uri("ตารางวันนี้", "/bookings")),
-        cell(0, 2, uri("ใครอยู่ในห้อง", "/access-log")),
+        cell(0, 2, postback("ใครอยู่ในห้อง", "a=whoin")),
         cell(1, 0, uri("อุปกรณ์ค้างคืน", "/admin/assets")),
         cell(1, 1, uri("ยืม-คืนอุปกรณ์", "/assets/scan")),
         cell(1, 2, uri("จองห้อง", "/bookings/new")),

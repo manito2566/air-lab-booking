@@ -24,3 +24,24 @@ export async function isApproverLineUser(lineUserId: string): Promise<boolean> {
   const snap = await getFirestore().collection("users").where("lineUserId", "==", lineUserId).get();
   return snap.docs.some((d) => isApproverRole(d.data().role));
 }
+
+/** LINE user IDs of every staff/instructor account that has linked LINE. */
+export async function getApproverLineUserIds(): Promise<string[]> {
+  const snap = await getFirestore().collection("users").where("role", "in", ["staff", "instructor"]).get();
+  const ids = snap.docs.map((d) => d.data().lineUserId).filter((id): id is string => typeof id === "string" && id !== "");
+  return Array.from(new Set(ids));
+}
+
+export const NOT_APPROVER_TEXT =
+  "เมนูนี้สำหรับเจ้าหน้าที่/อาจารย์เท่านั้น\nถ้าคุณเป็นเจ้าหน้าที่ กด \"เชื่อมบัญชี\" แล้วเข้าสู่ระบบด้วยบัญชีเจ้าหน้าที่";
+
+/** ISO timestamp of the most recent midnight in Bangkok. */
+export function startOfBangkokDayIso(now = new Date()): string {
+  const day = now.toLocaleDateString("en-CA", { timeZone: "Asia/Bangkok" });
+  return new Date(`${day}T00:00:00+07:00`).toISOString();
+}
+
+/** HH:MM in Bangkok time. */
+export function bangkokTime(iso: string): string {
+  return new Date(iso).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Bangkok" });
+}

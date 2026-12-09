@@ -260,6 +260,9 @@ function AdminRoomsContent() {
                     {room.description && <p className="text-xs text-muted">{room.description}</p>}
                   </div>
                   <div className="flex gap-3 text-sm">
+                    <Link href={`/admin/rooms/${room.id}/door-qr`} className="text-primary underline">
+                      QR ประตู
+                    </Link>
                     <button
                       type="button"
                       onClick={() => startEdit(room)}
