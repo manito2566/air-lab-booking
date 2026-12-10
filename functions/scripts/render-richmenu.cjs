@@ -54,8 +54,8 @@ const menus = {
   user: {
     header: { kind: "banner", title: "AIR Lab Booking", subtitle: "ห้องปฏิบัติการหุ่นยนต์และปัญญาประดิษฐ์ · มมส." },
     tiles: [
-      ["จองห้อง", "จองเวลาใช้ห้อง Lab", "calendarPlus", C.orange],
-      ["ตารางการจอง", "ดูตารางและสถานะ", "calendarList", C.blue],
+      ["จองห้อง", "จองในแชท ไม่กี่แตะ", "calendarPlus", C.orange],
+      ["การจองของฉัน", "ดูสถานะ / ยกเลิก", "calendarList", C.blue],
       ["ใช้งานอุปกรณ์", "สแกน QR บนอุปกรณ์", "scan", C.teal],
       ["เข้า-ออกห้อง", "สแกน QR หน้าห้อง", "door", C.purple],
       ["เชื่อมบัญชี", "ทำครั้งแรกครั้งเดียว", "link", C.slate],

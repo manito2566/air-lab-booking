@@ -26,6 +26,20 @@ import {
   replyDaySchedule,
   replyInUseAssets,
 } from "./staffChat";
+import {
+  askDate,
+  askDuration,
+  askNote,
+  askTime,
+  cancelBookingFlow,
+  cancelBookingFromChat,
+  confirmCancelBooking,
+  consumeBookingNote,
+  createBookingFromChat,
+  replyMyBookings,
+  showConfirm,
+  startBooking,
+} from "./chatBooking";
 import { buildLinkCard } from "./lineLink";
 import {
   pushLineMessage,
@@ -484,7 +498,7 @@ interface LineWebhookEvent {
   replyToken?: string;
   source?: { userId?: string };
   message?: { type: string; text?: string };
-  postback?: { data?: string; params?: { date?: string } };
+  postback?: { data?: string; params?: { date?: string; time?: string } };
 }
 
 function isValidLineSignature(rawBody: Buffer, signature: string | undefined, secret: string): boolean {
@@ -661,6 +675,8 @@ async function handleLineEvent(event: LineWebhookEvent): Promise<void> {
     if (!text) return;
     // A staff member typing a custom reject reason (staffChat.ts).
     if (await consumePendingChatInput(userId, replyToken, text)) return;
+    // A user typing a note for a room booking (chatBooking.ts).
+    if (await consumeBookingNote(userId, replyToken, text)) return;
     if (text === "รับ User ID") {
       await replyLineMessage(
         replyToken,
@@ -704,6 +720,40 @@ async function handleLineEvent(event: LineWebhookEvent): Promise<void> {
         return;
       case "rjcancel":
         await replyLineMessage(replyToken, "ยกเลิกแล้ว คำขอยังรออนุมัติอยู่");
+        return;
+      // Phase E: booking in chat (chatBooking.ts)
+      case "book":
+        await startBooking(userId, replyToken);
+        return;
+      case "bk.r":
+        await askDate(userId, replyToken, params.get("r"));
+        return;
+      case "bk.d":
+        await askTime(userId, replyToken, params.get("r"), event.postback.params?.date ?? params.get("d"));
+        return;
+      case "bk.t":
+        await askDuration(userId, replyToken, params.get("r"), params.get("d"), event.postback.params?.time ?? params.get("t"));
+        return;
+      case "bk.m":
+        await showConfirm(userId, replyToken, params);
+        return;
+      case "bk.note":
+        await askNote(userId, replyToken, params);
+        return;
+      case "bk.ok":
+        await createBookingFromChat(userId, replyToken, params);
+        return;
+      case "bk.x":
+        await cancelBookingFlow(replyToken);
+        return;
+      case "mybk":
+        await replyMyBookings(userId, replyToken);
+        return;
+      case "bkc":
+        await confirmCancelBooking(userId, replyToken, params.get("b"));
+        return;
+      case "bkcok":
+        await cancelBookingFromChat(userId, replyToken, params.get("b"));
         return;
       case "noop":
         return;

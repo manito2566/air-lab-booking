@@ -51,3 +51,18 @@ export async function approverAppUserId(lineUserId: string): Promise<string | nu
   const snap = await getFirestore().collection("users").where("lineUserId", "==", lineUserId).get();
   return snap.docs.find((d) => isApproverRole(d.data().role))?.id ?? null;
 }
+
+export interface LinkedAppUser {
+  id: string;
+  name: string;
+  role: UserRole;
+}
+
+/** The app account linked to this LINE user (a staff/instructor account wins if several are linked), or null. */
+export async function linkedAppUser(lineUserId: string): Promise<LinkedAppUser | null> {
+  const snap = await getFirestore().collection("users").where("lineUserId", "==", lineUserId).get();
+  if (snap.empty) return null;
+  const doc = snap.docs.find((d) => isApproverRole(d.data().role)) ?? snap.docs[0];
+  const data = doc.data();
+  return { id: doc.id, name: (data.name as string) || (data.email as string) || "", role: data.role as UserRole };
+}

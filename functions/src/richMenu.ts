@@ -56,8 +56,8 @@ const MENUS = {
       chatBarText: "เมนู AIR Lab",
       areas: [
         { bounds: { x: 0, y: 0, width: WIDTH, height: HEADER }, action: uri("หน้าหลัก", "/dashboard") },
-        cell(0, 0, uri("จองห้อง", "/bookings/new")),
-        cell(0, 1, uri("ตารางการจอง", "/bookings")),
+        cell(0, 0, postback("จองห้อง", "a=book")),
+        cell(0, 1, postback("การจองของฉัน", "a=mybk")),
         cell(0, 2, uri("ใช้งานอุปกรณ์", "/assets/scan")),
         cell(1, 0, uri("เข้า-ออกห้อง", "/access-log")),
         cell(1, 1, postback("เชื่อมบัญชี", "a=link")),
