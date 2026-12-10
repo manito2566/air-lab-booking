@@ -210,7 +210,7 @@ export const remindCheckout = onSchedule(
                 { type: "text", text: "⏰ หมดเวลาจองแล้ว", weight: "bold" },
                 {
                   type: "text",
-                  text: `${roomName} (ถึง ${bangkokTime(booking.end)} น.)\nถ้าออกจากห้องแล้ว กรุณาสแกนออก และคืนอุปกรณ์ที่ยืมไป`,
+                  text: `${roomName} (ถึง ${bangkokTime(booking.end)} น.)\nถ้าออกจากห้องแล้ว กรุณาสแกนออก และกด \"ใช้งานเสร็จแล้ว\" ที่อุปกรณ์ที่ใช้อยู่`,
                   size: "sm",
                   wrap: true,
                 },

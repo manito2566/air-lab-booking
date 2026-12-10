@@ -272,8 +272,9 @@ export const onOpenLabRequest = onDocumentCreated(
 );
 
 // ---------------------------------------------------------------------------
-// 3. Scheduled: remind holders of overdue assets (checked out past the
-//    booking's end time by more than OVERDUE_GRACE_MINUTES).
+// 3. Scheduled: remind users still marked as using equipment past the
+//    booking's end time by more than OVERDUE_GRACE_MINUTES (equipment stays
+//    in the lab; "checkout/checkin" = start/finish using it).
 //
 // Anti-spam limitation (documented, intentional): this function tracks
 // `lastOverdueNotifiedAt` on the asset doc and only re-notifies once at
@@ -315,10 +316,46 @@ export const checkOverdueAssets = onSchedule(
 
       const lineUserId = await getLineUserId(asset.currentHolderId);
       if (lineUserId) {
-        const text =
-          `แจ้งเตือน: กรุณาคืนอุปกรณ์ "${asset.name}"\n` +
-          `เลยกำหนดเวลาคืนแล้ว (ครบกำหนดเมื่อ ${formatThaiDateTime(booking.end)})`;
-        await pushLineMessage(lineUserId, text);
+        // Equipment never leaves the lab: "overdue" means the user's time is
+        // up but they haven't marked the equipment as finished.
+        await pushLineMessage(lineUserId, {
+          type: "flex",
+          altText: `อุปกรณ์ "${asset.name}" ใช้งานเกินเวลาแล้ว กรุณากด "ใช้งานเสร็จแล้ว"`,
+          contents: {
+            type: "bubble",
+            body: {
+              type: "box",
+              layout: "vertical",
+              spacing: "sm",
+              contents: [
+                { type: "text", text: "⏰ ใช้งานอุปกรณ์เกินเวลา", weight: "bold" },
+                { type: "text", text: asset.name, size: "lg", weight: "bold", wrap: true },
+                {
+                  type: "text",
+                  text: `ใช้ได้ถึง ${formatThaiDateTime(booking.end)}\nถ้าใช้เสร็จแล้ว กดปุ่มด้านล่าง แล้วกด "ใช้งานเสร็จแล้ว"`,
+                  size: "sm",
+                  wrap: true,
+                },
+              ],
+            },
+            footer: {
+              type: "box",
+              layout: "vertical",
+              contents: [
+                {
+                  type: "button",
+                  style: "primary",
+                  height: "sm",
+                  action: {
+                    type: "uri",
+                    label: "ใช้งานเสร็จแล้ว",
+                    uri: openUrl(`/assets/scan?code=${encodeURIComponent(assetDoc.id)}`),
+                  },
+                },
+              ],
+            },
+          },
+        });
       } else {
         logger.warn("checkOverdueAssets: holder has no lineUserId, skipping push", {
           assetId: assetDoc.id,

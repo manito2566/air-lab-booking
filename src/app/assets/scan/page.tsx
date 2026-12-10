@@ -24,8 +24,8 @@ import { extractAssetCode } from "@/lib/assets/qr";
 import type { Asset, AssetStatus } from "@/lib/types";
 
 const STATUS_LABEL: Record<AssetStatus, string> = {
-  available: "พร้อมให้ยืม",
-  in_use: "กำลังถูกยืม",
+  available: "ว่าง พร้อมใช้งาน",
+  in_use: "กำลังใช้งาน",
   under_repair: "ซ่อมบำรุง",
   lost: "สูญหาย",
 };
@@ -169,7 +169,7 @@ function ScanPageContent() {
       const ctx = await findBorrowContext(firebaseUser.uid, isStaff);
       if (!ctx) {
         setActionError(
-          "ยังยืมไม่ได้: ต้องมีการจองห้องที่อนุมัติแล้วในช่วงเวลานี้ หรือสแกนเข้าห้องที่มีคาบเรียน/การจองอยู่ตอนนี้"
+          "ยังขอใช้งานไม่ได้: ต้องมีการจองห้องที่อนุมัติแล้วในช่วงเวลานี้ หรือสแกนเข้าห้องที่มีคาบเรียน/การจองอยู่ตอนนี้"
         );
         setNeedsCheckIn(true);
         return;
@@ -177,14 +177,14 @@ function ScanPageContent() {
       await checkoutAsset(asset.id, firebaseUser.uid, ctx.bookingId);
       setActionSuccess(
         ctx.dueAt
-          ? `ยืม "${asset.name}" สำเร็จ กำหนดคืนภายใน ${formatTime(ctx.dueAt)} น.${
+          ? `เริ่มใช้งาน "${asset.name}" แล้ว ใช้ได้ถึง ${formatTime(ctx.dueAt)} น.${
               ctx.reason === "room_booking" ? " (ตามเวลาการใช้ห้อง)" : ""
             }`
-          : `ยืม "${asset.name}" สำเร็จ (เจ้าหน้าที่/อาจารย์ ไม่มีกำหนดคืน)`
+          : `เริ่มใช้งาน "${asset.name}" แล้ว (เจ้าหน้าที่/อาจารย์ ไม่จำกัดเวลา)`
       );
       updateAsset({ ...asset, status: "in_use", currentHolderId: firebaseUser.uid, currentBookingId: ctx.bookingId });
     } catch (err) {
-      setActionError(assetActionErrorMessage(err, "เกิดข้อผิดพลาดในการยืมอุปกรณ์"));
+      setActionError(assetActionErrorMessage(err, "เกิดข้อผิดพลาดในการขอใช้งานอุปกรณ์"));
     } finally {
       setActionLoading(false);
     }
@@ -201,8 +201,8 @@ function ScanPageContent() {
       });
       setActionSuccess(
         isDamaged
-          ? `คืน "${asset.name}" สำเร็จ และส่งเข้าสถานะซ่อมบำรุง`
-          : `คืน "${asset.name}" สำเร็จ`
+          ? `บันทึก "${asset.name}" ใช้งานเสร็จแล้ว และส่งเข้าสถานะซ่อมบำรุง`
+          : `บันทึก "${asset.name}" ใช้งานเสร็จแล้ว`
       );
       updateAsset({
         ...asset,
@@ -211,7 +211,7 @@ function ScanPageContent() {
         currentBookingId: null,
       });
     } catch (err) {
-      setActionError(assetActionErrorMessage(err, "เกิดข้อผิดพลาดในการคืนอุปกรณ์"));
+      setActionError(assetActionErrorMessage(err, "เกิดข้อผิดพลาดในการบันทึกใช้งานเสร็จ"));
     } finally {
       setActionLoading(false);
     }
@@ -298,31 +298,31 @@ function ScanPageContent() {
 
             {!actionSuccess && asset.status === "available" && (
               <Button onClick={handleCheckout} disabled={actionLoading}>
-                {actionLoading ? "กำลังตรวจสอบ..." : "ยืมอุปกรณ์นี้"}
+                {actionLoading ? "กำลังตรวจสอบ..." : "ขอใช้งานอุปกรณ์นี้"}
               </Button>
             )}
 
             {!actionSuccess && asset.status === "in_use" && (
               <p className={`text-sm ${isOverdue ? "text-danger" : "text-muted"}`}>
-                {isMyHold ? "คุณยืมอยู่" : `ยืมโดย ${loan?.holderName ?? "..."}`}
+                {isMyHold ? "คุณกำลังใช้งานอยู่" : `ใช้งานโดย ${loan?.holderName ?? "..."}`}
                 {loan?.dueAt
-                  ? ` · กำหนดคืน ${formatTime(loan.dueAt)} น.${isOverdue ? " (เลยกำหนดแล้ว)" : ""}`
+                  ? ` · ใช้ได้ถึง ${formatTime(loan.dueAt)} น.${isOverdue ? " (เกินเวลาแล้ว)" : ""}`
                   : loan
-                    ? " · ไม่มีกำหนดคืน"
+                    ? " · ไม่จำกัดเวลา"
                     : ""}
               </p>
             )}
 
             {!actionSuccess && asset.status === "in_use" && !canReturn && (
               <p className="rounded-xl border border-warning/30 bg-warning/10 p-3 text-sm text-warning">
-                อุปกรณ์นี้ถูกยืมโดยผู้อื่น คืนได้เฉพาะผู้ยืม หรือให้เจ้าหน้าที่/อาจารย์สแกนรับคืนแทน
+                อุปกรณ์นี้มีผู้อื่นใช้งานอยู่ กด &quot;ใช้งานเสร็จ&quot; ได้เฉพาะผู้ใช้งาน หรือให้เจ้าหน้าที่/อาจารย์กดแทน
               </p>
             )}
 
             {!actionSuccess && asset.status === "in_use" && canReturn && (
               <div className="flex flex-col gap-4">
                 {!isMyHold && (
-                  <p className="text-xs text-warning">คุณกำลังรับคืนแทนผู้ยืม (สิทธิ์เจ้าหน้าที่/อาจารย์)</p>
+                  <p className="text-xs text-warning">คุณกำลังบันทึกใช้งานเสร็จแทนผู้ใช้งาน (สิทธิ์เจ้าหน้าที่/อาจารย์)</p>
                 )}
                 <Label>
                   หมายเหตุสภาพอุปกรณ์ (ถ้ามี)
@@ -343,14 +343,14 @@ function ScanPageContent() {
                   อุปกรณ์เสียหาย / ต้องส่งซ่อม
                 </label>
                 <Button onClick={handleCheckin} disabled={actionLoading}>
-                  {actionLoading ? "กำลังคืน..." : "คืนอุปกรณ์นี้"}
+                  {actionLoading ? "กำลังบันทึก..." : "ใช้งานเสร็จแล้ว"}
                 </Button>
               </div>
             )}
 
             {!actionSuccess && asset.status !== "available" && asset.status !== "in_use" && (
               <p className="text-sm text-muted">
-                อุปกรณ์นี้อยู่ในสถานะ {STATUS_LABEL[asset.status]} ไม่สามารถยืม/คืนได้ ติดต่อเจ้าหน้าที่
+                อุปกรณ์นี้อยู่ในสถานะ {STATUS_LABEL[asset.status]} ยังใช้งานไม่ได้ ติดต่อเจ้าหน้าที่
               </p>
             )}
 

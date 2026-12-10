@@ -62,7 +62,7 @@ function AdminReportsContent() {
           <div className="flex flex-col gap-4">
             <Card className="flex flex-col gap-3">
               <h2 className="text-sm font-semibold text-foreground">
-                อุปกรณ์ที่ถูกเบิกใช้มากที่สุด (ย้อนหลัง {REPORT_WINDOW_DAYS} วัน)
+                อุปกรณ์ที่ถูกใช้งานมากที่สุด (ย้อนหลัง {REPORT_WINDOW_DAYS} วัน)
               </h2>
               {assetUsage.length === 0 ? (
                 <p className="text-sm text-muted">ยังไม่มีข้อมูล</p>

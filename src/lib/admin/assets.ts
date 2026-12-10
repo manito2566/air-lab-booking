@@ -22,7 +22,7 @@ export const ASSET_CATEGORY_LABELS: Record<AssetCategory, string> = {
 
 export const ASSET_STATUS_LABELS: Record<AssetStatus, string> = {
   available: "พร้อมใช้งาน",
-  in_use: "ถูกเบิกใช้งานอยู่",
+  in_use: "กำลังใช้งาน",
   under_repair: "ซ่อมบำรุง",
   lost: "สูญหาย",
 };

@@ -88,7 +88,7 @@ function AccessLogContent() {
     }
     setScanError(
       qrLinkParam(text, "code")
-        ? "นี่คือ QR ของอุปกรณ์ ใช้เมนู \"ยืม-คืนอุปกรณ์\" แทน"
+        ? "นี่คือ QR ของอุปกรณ์ ใช้เมนู \"ใช้งานอุปกรณ์\" แทน"
         : "QR นี้ไม่ใช่ QR ประตูห้องของ AIR Lab"
     );
   }
@@ -271,7 +271,7 @@ function AccessLogContent() {
               </div>
             )}
             {result.action === "out" && (
-              <p className="text-xs text-muted">ถ้ายืมอุปกรณ์ไป อย่าลืมสแกนคืนที่เมนู &quot;ยืม-คืนอุปกรณ์&quot;</p>
+              <p className="text-xs text-muted">ถ้ายังใช้อุปกรณ์อยู่ อย่าลืมกด &quot;ใช้งานเสร็จแล้ว&quot; ที่เมนู &quot;ใช้งานอุปกรณ์&quot;</p>
             )}
           </div>
         </Card>

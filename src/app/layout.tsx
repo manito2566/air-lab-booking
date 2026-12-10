@@ -15,7 +15,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "AIR Lab Booking",
-  description: "ระบบจองห้องปฏิบัติการ AIR Lab และติดตามการเบิก-คืนอุปกรณ์ด้วย QR Code",
+  description: "ระบบจองห้องปฏิบัติการ AIR Lab และติดตามการใช้งานอุปกรณ์ด้วย QR Code",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

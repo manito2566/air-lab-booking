@@ -8,7 +8,7 @@ import { useAuth } from "@/contexts/AuthContext";
 
 const links = [
   { href: "/bookings", label: "จองห้องปฏิบัติการ", desc: "ดูตารางและจองเวลาใช้ห้อง", icon: "📅" },
-  { href: "/assets", label: "เบิก-คืนอุปกรณ์ (QR)", desc: "สแกน QR เพื่อเบิกหรือคืนอุปกรณ์", icon: "🤖" },
+  { href: "/assets", label: "ใช้งานอุปกรณ์ (QR)", desc: "สแกน QR เพื่อขอใช้งานหรือแจ้งใช้งานเสร็จ", icon: "🤖" },
   { href: "/access-log", label: "บันทึกเข้า-ออกห้อง", desc: "เช็คอิน/เช็คเอาท์เมื่อเข้าใช้ห้อง", icon: "🚪" },
   { href: "/settings/line", label: "ตั้งค่าการแจ้งเตือนทาง LINE", desc: "รับแจ้งเตือนสถานะการจอง", icon: "🔔" },
 ];

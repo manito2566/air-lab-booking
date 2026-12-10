@@ -167,7 +167,7 @@ export async function getBookingEnds(bookingIds: string[]): Promise<Record<strin
 export function assetActionErrorMessage(err: unknown, fallback: string): string {
   if (err instanceof AssetActionError) return err.message;
   if (err instanceof FirebaseError && err.code === "permission-denied") {
-    return "ไม่มีสิทธิ์ทำรายการนี้ (คืนได้เฉพาะผู้ยืม หรือเจ้าหน้าที่/อาจารย์)";
+    return "ไม่มีสิทธิ์ทำรายการนี้ (กดใช้งานเสร็จได้เฉพาะผู้ใช้งาน หรือเจ้าหน้าที่/อาจารย์)";
   }
   if (err instanceof FirebaseError && err.code === "unavailable") {
     return "เชื่อมต่ออินเทอร์เน็ตไม่ได้ ลองใหม่อีกครั้ง";
@@ -216,7 +216,7 @@ export async function checkoutAsset(
     const asset = toAsset(assetSnap.id, assetSnap.data());
     if (asset.status !== "available") {
       throw new AssetActionError(
-        "อุปกรณ์นี้ไม่พร้อมให้เบิก (อาจมีผู้เบิกไปแล้วหรืออยู่ระหว่างซ่อม)"
+        "อุปกรณ์นี้ไม่ว่าง (อาจมีผู้ใช้งานอยู่หรืออยู่ระหว่างซ่อม)"
       );
     }
 
@@ -259,7 +259,7 @@ export async function checkinAsset(
     }
     const asset = toAsset(assetSnap.id, assetSnap.data());
     if (asset.status !== "in_use") {
-      throw new AssetActionError("อุปกรณ์นี้ไม่ได้อยู่ในสถานะเบิกใช้งานอยู่");
+      throw new AssetActionError("อุปกรณ์นี้ไม่ได้อยู่ในสถานะกำลังใช้งาน");
     }
     const bookingId = asset.currentBookingId ?? null;
 

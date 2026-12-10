@@ -103,7 +103,7 @@ type LoanDetails = { key: string; names: Record<string, string>; ends: Record<st
 /**
  * Everything currently borrowed, overdue first, with who has it and when
  * it's due; staff can take a return on the borrower's behalf (recorded as a
- * normal check-in). The staff menu's "อุปกรณ์ค้างคืน" button lands here.
+ * normal check-in). The staff menu's "อุปกรณ์ที่ใช้อยู่" button lands here.
  */
 function BorrowedAssetsSection({ assets, onChanged }: { assets: Asset[]; onChanged: () => void }) {
   const { firebaseUser } = useAuth();
@@ -131,7 +131,7 @@ function BorrowedAssetsSection({ assets, onChanged }: { assets: Asset[]; onChang
   if (borrowed.length === 0) {
     return (
       <Card id="borrowed" className="text-sm text-muted">
-        ไม่มีอุปกรณ์ที่กำลังถูกยืม
+        ไม่มีอุปกรณ์ที่กำลังใช้งาน
       </Card>
     );
   }
@@ -148,14 +148,14 @@ function BorrowedAssetsSection({ assets, onChanged }: { assets: Asset[]; onChang
 
   async function takeReturn(asset: Asset, holderName: string) {
     if (!firebaseUser) return;
-    if (!confirm(`รับคืน "${asset.name}" แทน ${holderName}?`)) return;
+    if (!confirm(`บันทึกว่า "${asset.name}" ใช้งานเสร็จแล้ว แทน ${holderName}?`)) return;
     setBusyId(asset.id);
     setError(null);
     try {
-      await checkinAsset(asset.id, firebaseUser.uid, { conditionNote: "เจ้าหน้าที่รับคืนแทนผู้ยืม" });
+      await checkinAsset(asset.id, firebaseUser.uid, { conditionNote: "เจ้าหน้าที่บันทึกใช้งานเสร็จแทนผู้ใช้งาน" });
       onChanged();
     } catch (err) {
-      setError(assetActionErrorMessage(err, "รับคืนไม่สำเร็จ"));
+      setError(assetActionErrorMessage(err, "บันทึกใช้งานเสร็จไม่สำเร็จ"));
     } finally {
       setBusyId(null);
     }
@@ -164,8 +164,8 @@ function BorrowedAssetsSection({ assets, onChanged }: { assets: Asset[]; onChang
   return (
     <Card id="borrowed" className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-3">
-        <h2 className="text-sm font-semibold text-foreground">กำลังถูกยืม ({borrowed.length})</h2>
-        {overdueCount > 0 && <Badge tone="danger">ค้างคืน {overdueCount}</Badge>}
+        <h2 className="text-sm font-semibold text-foreground">กำลังใช้งาน ({borrowed.length})</h2>
+        {overdueCount > 0 && <Badge tone="danger">เกินเวลา {overdueCount}</Badge>}
       </div>
       {error && <p className="text-sm text-danger">{error}</p>}
       <div className="flex flex-col divide-y divide-border">
@@ -177,7 +177,7 @@ function BorrowedAssetsSection({ assets, onChanged }: { assets: Asset[]; onChang
                 <span className="text-sm font-medium text-foreground">{asset.name}</span>
                 <span className={`text-xs ${overdue ? "text-danger" : "text-muted"}`}>
                   {holderName} ·{" "}
-                  {dueAt ? `กำหนดคืน ${formatDue(dueAt)}${overdue ? " (เลยกำหนด)" : ""}` : "ไม่มีกำหนดคืน"}
+                  {dueAt ? `ใช้ได้ถึง ${formatDue(dueAt)}${overdue ? " (เกินเวลา)" : ""}` : "ไม่จำกัดเวลา"}
                 </span>
               </div>
               <Button
@@ -186,7 +186,7 @@ function BorrowedAssetsSection({ assets, onChanged }: { assets: Asset[]; onChang
                 disabled={busyId !== null}
                 onClick={() => takeReturn(asset, holderName)}
               >
-                {busyId === asset.id ? "กำลังบันทึก..." : "รับคืนแทน"}
+                {busyId === asset.id ? "กำลังบันทึก..." : "กดใช้งานเสร็จแทน"}
               </Button>
             </div>
           );
@@ -264,7 +264,7 @@ function AdminAssetsContent() {
     const asset = assets.find((a) => a.id === assetId);
     if (
       asset?.status === "in_use" &&
-      !confirm("อุปกรณ์นี้กำลังถูกยืมอยู่ การเปลี่ยนสถานะตรงนี้จะไม่มีบันทึกการคืน ถ้าผู้ยืมนำมาคืนแล้ว แนะนำให้กด \"รับคืนแทน\" ด้านบน\n\nยืนยันเปลี่ยนสถานะ?")
+      !confirm("อุปกรณ์นี้กำลังมีผู้ใช้งานอยู่ การเปลี่ยนสถานะตรงนี้จะไม่มีบันทึกการใช้งานเสร็จ ถ้าผู้ใช้งานเลิกใช้แล้ว แนะนำให้กด \"กดใช้งานเสร็จแทน\" ด้านบน\n\nยืนยันเปลี่ยนสถานะ?")
     ) {
       return;
     }
@@ -289,7 +289,7 @@ function AdminAssetsContent() {
 
         <div className="rounded-xl bg-warning/10 p-3 text-xs text-warning">
           หน้านี้ใช้สำหรับเพิ่ม/แก้ไขข้อมูลอุปกรณ์ และแก้ไขสถานะกรณีข้อมูลผิดพลาดเท่านั้น
-          การเบิก-คืนอุปกรณ์ตามปกติให้ใช้หน้าสแกน QR ที่{" "}
+          การขอใช้งาน/แจ้งใช้งานเสร็จตามปกติให้ใช้หน้าสแกน QR ที่{" "}
           <Link href="/assets/scan" className="underline">
             /assets/scan
           </Link>{" "}
