@@ -39,6 +39,8 @@ export interface Booking {
   status: BookingStatus;
   note?: string;
   createdAt: string;
+  /** Shown to the requester (LINE + web) when status is "rejected". */
+  rejectReason?: string;
 }
 
 export type AssetCategory = "lego" | "robot_other" | "accessory" | "other";

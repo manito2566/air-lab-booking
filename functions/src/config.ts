@@ -45,3 +45,9 @@ export function startOfBangkokDayIso(now = new Date()): string {
 export function bangkokTime(iso: string): string {
   return new Date(iso).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Bangkok" });
 }
+
+/** App user ID (users doc) of the staff/instructor account linked to this LINE user, or null. */
+export async function approverAppUserId(lineUserId: string): Promise<string | null> {
+  const snap = await getFirestore().collection("users").where("lineUserId", "==", lineUserId).get();
+  return snap.docs.find((d) => isApproverRole(d.data().role))?.id ?? null;
+}

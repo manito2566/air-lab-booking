@@ -149,8 +149,13 @@ export async function listBookingsForRoomAndDate(roomId: string, date: Date): Pr
 }
 
 /** Approve or reject a pending booking, or otherwise change its status. Staff/instructor only (enforced by Firestore rules). */
-export async function updateBookingStatus(bookingId: string, status: BookingStatus): Promise<void> {
-  await updateDoc(doc(db, "bookings", bookingId), { status });
+export async function updateBookingStatus(
+  bookingId: string,
+  status: BookingStatus,
+  rejectReason?: string,
+): Promise<void> {
+  const reason = rejectReason?.trim().slice(0, 200);
+  await updateDoc(doc(db, "bookings", bookingId), status === "rejected" && reason ? { status, rejectReason: reason } : { status });
 }
 
 /**

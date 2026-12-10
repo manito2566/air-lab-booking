@@ -118,10 +118,13 @@ function BookingsView() {
   }
 
   async function handleReject(bookingId: string) {
+    // The reason is sent to the requester via LINE; Cancel aborts the reject.
+    const reason = window.prompt("เหตุผลที่ปฏิเสธ (ผู้ขอจะเห็นทาง LINE) เว้นว่างได้", "");
+    if (reason === null) return;
     setActionError(null);
     setActionPendingId(bookingId);
     try {
-      await updateBookingStatus(bookingId, "rejected");
+      await updateBookingStatus(bookingId, "rejected", reason);
       await reloadBookings();
     } catch (err) {
       setActionError(err instanceof Error ? err.message : "ปฏิเสธการจองไม่สำเร็จ");
@@ -228,6 +231,9 @@ function BookingsView() {
                       <p className="text-sm text-muted">{BOOKING_TYPE_LABELS[booking.type]}</p>
                       <p className="text-sm text-muted">ผู้จอง: {requester?.name ?? "ไม่พบข้อมูลผู้ใช้"}</p>
                       {booking.note && <p className="text-sm text-muted">หมายเหตุ: {booking.note}</p>}
+                      {booking.status === "rejected" && booking.rejectReason && (
+                        <p className="text-sm text-danger">เหตุผลที่ปฏิเสธ: {booking.rejectReason}</p>
+                      )}
 
                       {(canModerate || canCancel) && (
                         <div className="flex gap-2 pt-1">

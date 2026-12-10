@@ -13,6 +13,7 @@ import {
   startOfBangkokDayIso,
 } from "./config";
 import { pushLineMessage, pushLineMessageToMany, replyLineMessage, type LineMessage } from "./lineClient";
+import { getRoomNames, getUsers, ROOM_FALLBACK } from "./lookup";
 
 // Room entry/exit (accessLogs) on the LINE side:
 //  - onAccessLogCreated: re-checks the booking match server-side and alerts
@@ -41,34 +42,6 @@ interface BookingDoc {
   end: string;
   status: string;
   checkoutReminderSentAt?: string;
-}
-
-const ROOM_FALLBACK = "ห้องปฏิบัติการ";
-
-async function getRoomNames(roomIds: string[]): Promise<Map<string, string>> {
-  const db = getFirestore();
-  const unique = Array.from(new Set(roomIds));
-  const snaps = await Promise.all(unique.map((id) => db.collection("rooms").doc(id).get()));
-  return new Map(snaps.map((s) => [s.id, (s.data()?.name as string) || ROOM_FALLBACK]));
-}
-
-async function getUsers(userIds: string[]) {
-  const db = getFirestore();
-  const unique = Array.from(new Set(userIds));
-  const snaps = await Promise.all(unique.map((id) => db.collection("users").doc(id).get()));
-  return new Map(
-    snaps.map((s) => {
-      const d = s.data();
-      return [
-        s.id,
-        {
-          name: (d?.name as string) || (d?.email as string) || "ไม่ทราบชื่อ",
-          role: d?.role as unknown,
-          lineUserId: (d?.lineUserId as string | undefined) || null,
-        },
-      ];
-    }),
-  );
 }
 
 /** ID of an approved booking of this user/room covering `atMs` (± grace), or null. */

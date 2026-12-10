@@ -75,9 +75,9 @@ const MENUS = {
       areas: [
         ...staffTabs,
         cell(0, 0, postback("รออนุมัติ", "a=pending")),
-        cell(0, 1, uri("ตารางวันนี้", "/bookings")),
+        cell(0, 1, postback("ตารางวันนี้", "a=today")),
         cell(0, 2, postback("ใครอยู่ในห้อง", "a=whoin")),
-        cell(1, 0, uri("อุปกรณ์ที่ใช้อยู่", "/admin/assets")),
+        cell(1, 0, postback("อุปกรณ์ที่ใช้อยู่", "a=inuse")),
         cell(1, 1, uri("ใช้งานอุปกรณ์", "/assets/scan")),
         cell(1, 2, uri("จองห้อง", "/bookings/new")),
       ],

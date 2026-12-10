@@ -17,6 +17,15 @@ import {
   openUrl,
 } from "./config";
 import { replyWhoIsIn } from "./accessLog";
+import {
+  askRejectReason,
+  confirmFinishAsset,
+  consumePendingChatInput,
+  finishAssetForUser,
+  handleRejectReasonPick,
+  replyDaySchedule,
+  replyInUseAssets,
+} from "./staffChat";
 import { buildLinkCard } from "./lineLink";
 import {
   pushLineMessage,
@@ -57,6 +66,7 @@ interface BookingDoc {
   status: BookingStatus;
   note?: string;
   createdAt: string;
+  rejectReason?: string;
 }
 
 type UserRole = "student" | "instructor" | "staff";
@@ -238,7 +248,8 @@ export const onBookingStatusChange = onDocumentUpdated(
     const text =
       `การจอง${roomName}\n` +
       `${formatThaiDateTime(after.start)} - ${formatThaiDateTime(after.end)}\n` +
-      `สถานะ: ${statusText}`;
+      `สถานะ: ${statusText}` +
+      (after.status === "rejected" && after.rejectReason ? `\nเหตุผล: ${after.rejectReason}` : "");
 
     await pushLineMessage(lineUserId, text);
   },
@@ -473,7 +484,7 @@ interface LineWebhookEvent {
   replyToken?: string;
   source?: { userId?: string };
   message?: { type: string; text?: string };
-  postback?: { data?: string };
+  postback?: { data?: string; params?: { date?: string } };
 }
 
 function isValidLineSignature(rawBody: Buffer, signature: string | undefined, secret: string): boolean {
@@ -555,12 +566,18 @@ async function handleApprovalPostback(lineUserId: string, data: string, replyTok
   const bookingId = params.get("bookingId");
   if ((action !== "approve" && action !== "reject") || !bookingId) return;
 
+  // Reject first asks for a reason (staffChat.ts); nothing changes yet.
+  if (action === "reject") {
+    await askRejectReason(lineUserId, replyToken, bookingId);
+    return;
+  }
+
   if (!(await isApproverLineUser(lineUserId))) {
     await replyLineMessage(replyToken, NOT_APPROVER_TEXT);
     return;
   }
 
-  const newStatus: BookingStatus = action === "approve" ? "approved" : "rejected";
+  const newStatus: BookingStatus = "approved";
   const bookingRef = db.collection("bookings").doc(bookingId);
   const result = await db.runTransaction(async (tx) => {
     const snap = await tx.get(bookingRef);
@@ -641,6 +658,9 @@ async function handleLineEvent(event: LineWebhookEvent): Promise<void> {
     // Only these exact texts get an automatic answer; anything else is a
     // normal chat message for staff to read in OA Manager.
     const text = event.message.text?.trim();
+    if (!text) return;
+    // A staff member typing a custom reject reason (staffChat.ts).
+    if (await consumePendingChatInput(userId, replyToken, text)) return;
     if (text === "รับ User ID") {
       await replyLineMessage(
         replyToken,
@@ -666,6 +686,26 @@ async function handleLineEvent(event: LineWebhookEvent): Promise<void> {
         return;
       case "whoin":
         await replyWhoIsIn(userId, replyToken);
+        return;
+      case "today":
+        await replyDaySchedule(userId, replyToken, event.postback.params?.date ?? params.get("d"));
+        return;
+      case "inuse":
+        await replyInUseAssets(userId, replyToken);
+        return;
+      case "fin":
+        await confirmFinishAsset(userId, replyToken, params.get("asset"));
+        return;
+      case "finok":
+        await finishAssetForUser(userId, replyToken, params.get("asset"));
+        return;
+      case "rj":
+        await handleRejectReasonPick(userId, replyToken, params.get("b"), params.get("r"));
+        return;
+      case "rjcancel":
+        await replyLineMessage(replyToken, "ยกเลิกแล้ว คำขอยังรออนุมัติอยู่");
+        return;
+      case "noop":
         return;
     }
     // Approve/reject cards use the original `action=` format.
