@@ -20,6 +20,8 @@ import {
   updateAsset,
   type AssetInput,
 } from "@/lib/admin/assets";
+import { useAuth } from "@/contexts/AuthContext";
+import { assetActionErrorMessage, checkinAsset, getBookingEnds, getUserNames } from "@/lib/assets/api";
 import type { Asset, AssetCategory, AssetStatus } from "@/lib/types";
 
 const CATEGORIES: AssetCategory[] = ["lego", "robot_other", "accessory", "other"];
@@ -83,6 +85,112 @@ function AssetFormCard({
             ยกเลิก
           </Button>
         )}
+      </div>
+    </Card>
+  );
+}
+
+function formatDue(iso: string): string {
+  const d = new Date(iso);
+  const sameDay = d.toDateString() === new Date().toDateString();
+  return sameDay
+    ? d.toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" }) + " น."
+    : d.toLocaleString("th-TH", { dateStyle: "short", timeStyle: "short" });
+}
+
+type LoanDetails = { key: string; names: Record<string, string>; ends: Record<string, string>; checkedAt: number };
+
+/**
+ * Everything currently borrowed, overdue first, with who has it and when
+ * it's due; staff can take a return on the borrower's behalf (recorded as a
+ * normal check-in). The staff menu's "อุปกรณ์ค้างคืน" button lands here.
+ */
+function BorrowedAssetsSection({ assets, onChanged }: { assets: Asset[]; onChanged: () => void }) {
+  const { firebaseUser } = useAuth();
+  const borrowed = assets.filter((a) => a.status === "in_use");
+  const key = borrowed.map((a) => `${a.id}:${a.currentHolderId}:${a.currentBookingId}`).join(",");
+  const [details, setDetails] = useState<LoanDetails | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!key) return;
+    const entries = key.split(",").map((e) => e.split(":"));
+    let cancelled = false;
+    Promise.all([
+      getUserNames(entries.map(([, holder]) => holder).filter((h) => h && h !== "null")),
+      getBookingEnds(entries.map(([, , booking]) => booking).filter((b) => b && b !== "null")),
+    ]).then(([names, ends]) => {
+      if (!cancelled) setDetails({ key, names, ends, checkedAt: Date.now() });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [key]);
+
+  if (borrowed.length === 0) {
+    return (
+      <Card id="borrowed" className="text-sm text-muted">
+        ไม่มีอุปกรณ์ที่กำลังถูกยืม
+      </Card>
+    );
+  }
+
+  const info = details?.key === key ? details : null;
+  const rows = borrowed
+    .map((asset) => {
+      const dueAt = asset.currentBookingId ? info?.ends[asset.currentBookingId] : undefined;
+      const overdue = Boolean(dueAt && info && info.checkedAt > Date.parse(dueAt));
+      return { asset, dueAt, overdue };
+    })
+    .sort((a, b) => Number(b.overdue) - Number(a.overdue) || (a.dueAt ?? "~").localeCompare(b.dueAt ?? "~"));
+  const overdueCount = rows.filter((r) => r.overdue).length;
+
+  async function takeReturn(asset: Asset, holderName: string) {
+    if (!firebaseUser) return;
+    if (!confirm(`รับคืน "${asset.name}" แทน ${holderName}?`)) return;
+    setBusyId(asset.id);
+    setError(null);
+    try {
+      await checkinAsset(asset.id, firebaseUser.uid, { conditionNote: "เจ้าหน้าที่รับคืนแทนผู้ยืม" });
+      onChanged();
+    } catch (err) {
+      setError(assetActionErrorMessage(err, "รับคืนไม่สำเร็จ"));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  return (
+    <Card id="borrowed" className="flex flex-col gap-3">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-sm font-semibold text-foreground">กำลังถูกยืม ({borrowed.length})</h2>
+        {overdueCount > 0 && <Badge tone="danger">ค้างคืน {overdueCount}</Badge>}
+      </div>
+      {error && <p className="text-sm text-danger">{error}</p>}
+      <div className="flex flex-col divide-y divide-border">
+        {rows.map(({ asset, dueAt, overdue }) => {
+          const holderName = (asset.currentHolderId && info?.names[asset.currentHolderId]) || "...";
+          return (
+            <div key={asset.id} className="flex items-center justify-between gap-3 py-2">
+              <div className="flex flex-col">
+                <span className="text-sm font-medium text-foreground">{asset.name}</span>
+                <span className={`text-xs ${overdue ? "text-danger" : "text-muted"}`}>
+                  {holderName} ·{" "}
+                  {dueAt ? `กำหนดคืน ${formatDue(dueAt)}${overdue ? " (เลยกำหนด)" : ""}` : "ไม่มีกำหนดคืน"}
+                </span>
+              </div>
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={busyId !== null}
+                onClick={() => takeReturn(asset, holderName)}
+              >
+                {busyId === asset.id ? "กำลังบันทึก..." : "รับคืนแทน"}
+              </Button>
+            </div>
+          );
+        })}
       </div>
     </Card>
   );
@@ -153,6 +261,13 @@ function AdminAssetsContent() {
   }
 
   async function handleStatusChange(assetId: string, status: AssetStatus) {
+    const asset = assets.find((a) => a.id === assetId);
+    if (
+      asset?.status === "in_use" &&
+      !confirm("อุปกรณ์นี้กำลังถูกยืมอยู่ การเปลี่ยนสถานะตรงนี้จะไม่มีบันทึกการคืน ถ้าผู้ยืมนำมาคืนแล้ว แนะนำให้กด \"รับคืนแทน\" ด้านบน\n\nยืนยันเปลี่ยนสถานะ?")
+    ) {
+      return;
+    }
     try {
       await setAssetStatus(assetId, status);
       await refresh();
@@ -182,6 +297,8 @@ function AdminAssetsContent() {
         </div>
 
         {error && <p className="text-sm text-danger">{error}</p>}
+
+        {!loading && <BorrowedAssetsSection assets={assets} onChanged={refresh} />}
 
         {!showCreate && editingId === null && (
           <Button type="button" variant="secondary" className="self-start" onClick={() => setShowCreate(true)}>

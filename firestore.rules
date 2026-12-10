@@ -98,7 +98,10 @@ service cloud.firestore {
           (
             (resource.data.status == "available" &&
               request.resource.data.status == "in_use" &&
-              request.resource.data.currentHolderId == request.auth.uid) ||
+              request.resource.data.currentHolderId == request.auth.uid &&
+              // Loans by non-staff must be tied to a booking (it sets the
+              // due time); only staff/instructors may borrow without one.
+              request.resource.data.currentBookingId is string) ||
             (resource.data.currentHolderId == request.auth.uid &&
               request.resource.data.currentHolderId == null &&
               request.resource.data.status in ["available", "under_repair"])

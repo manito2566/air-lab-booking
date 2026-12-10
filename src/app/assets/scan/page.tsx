@@ -12,18 +12,20 @@ import { Card } from "@/components/ui/Card";
 import { Input, Label, Textarea } from "@/components/ui/Input";
 import { useAuth } from "@/contexts/AuthContext";
 import {
-  AssetActionError,
+  assetActionErrorMessage,
   checkinAsset,
   checkoutAsset,
-  findActiveBookingForUser,
+  findBorrowContext,
   getAssetByQrCode,
+  getBookingEnds,
+  getUserNames,
 } from "@/lib/assets/api";
 import { extractAssetCode } from "@/lib/assets/qr";
 import type { Asset, AssetStatus } from "@/lib/types";
 
 const STATUS_LABEL: Record<AssetStatus, string> = {
-  available: "พร้อมให้เบิก",
-  in_use: "กำลังถูกเบิกใช้",
+  available: "พร้อมให้ยืม",
+  in_use: "กำลังถูกยืม",
   under_repair: "ซ่อมบำรุง",
   lost: "สูญหาย",
 };
@@ -37,8 +39,16 @@ const STATUS_TONE: Record<AssetStatus, "success" | "primary" | "warning" | "dang
 
 type LookupResult = { code: string; asset: Asset | null; error: string | null };
 
+/** Who holds a borrowed asset and when it's due, for the asset on screen. */
+type LoanInfo = { key: string; holderName: string; dueAt: string | null; overdue: boolean };
+
+function formatTime(iso: string): string {
+  return new Date(iso).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" });
+}
+
 function ScanPageContent() {
   const { appUser, firebaseUser } = useAuth();
+  const isStaff = appUser?.role === "staff" || appUser?.role === "instructor";
   const router = useRouter();
   const codeParam = useSearchParams().get("code");
 
@@ -63,6 +73,35 @@ function ScanPageContent() {
   const [actionLoading, setActionLoading] = useState(false);
   const [conditionNote, setConditionNote] = useState("");
   const [isDamaged, setIsDamaged] = useState(false);
+  const [needsCheckIn, setNeedsCheckIn] = useState(false);
+  const [loanInfo, setLoanInfo] = useState<LoanInfo | null>(null);
+
+  const loanKey =
+    asset?.status === "in_use" && asset.currentHolderId
+      ? `${asset.id}|${asset.currentHolderId}|${asset.currentBookingId ?? ""}`
+      : null;
+  const loan = loanInfo && loanInfo.key === loanKey ? loanInfo : null;
+
+  useEffect(() => {
+    if (!loanKey) return;
+    const [, holderId, bookingId] = loanKey.split("|");
+    let cancelled = false;
+    Promise.all([getUserNames([holderId]), bookingId ? getBookingEnds([bookingId]) : Promise.resolve({})])
+      .then(([names, ends]) => {
+        if (cancelled) return;
+        const dueAt = (ends as Record<string, string>)[bookingId] ?? null;
+        setLoanInfo({
+          key: loanKey,
+          holderName: names[holderId] ?? "ผู้ใช้อื่น",
+          dueAt,
+          overdue: dueAt !== null && Date.now() > Date.parse(dueAt),
+        });
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [loanKey]);
 
   function acceptCode(raw: string) {
     const code = extractAssetCode(raw);
@@ -112,6 +151,7 @@ function ScanPageContent() {
     setActionSuccess(null);
     setConditionNote("");
     setIsDamaged(false);
+    setNeedsCheckIn(false);
     setManualCode("");
   }
 
@@ -124,23 +164,27 @@ function ScanPageContent() {
     if (!asset || !firebaseUser) return;
     setActionLoading(true);
     setActionError(null);
+    setNeedsCheckIn(false);
     try {
-      const booking = await findActiveBookingForUser(firebaseUser.uid);
-      if (!booking) {
+      const ctx = await findBorrowContext(firebaseUser.uid, isStaff);
+      if (!ctx) {
         setActionError(
-          "ไม่พบการจองห้องที่อนุมัติแล้วและอยู่ในช่วงเวลานี้ กรุณาจองห้องและรอการอนุมัติก่อนเบิกอุปกรณ์"
+          "ยังยืมไม่ได้: ต้องมีการจองห้องที่อนุมัติแล้วในช่วงเวลานี้ หรือสแกนเข้าห้องที่มีคาบเรียน/การจองอยู่ตอนนี้"
         );
+        setNeedsCheckIn(true);
         return;
       }
-      await checkoutAsset(asset.id, firebaseUser.uid, booking.id);
-      setActionSuccess(`เบิก "${asset.name}" สำเร็จ ผูกกับการจอง #${booking.id}`);
-      updateAsset({ ...asset, status: "in_use", currentHolderId: firebaseUser.uid, currentBookingId: booking.id });
-    } catch (err) {
-      setActionError(
-        err instanceof AssetActionError || err instanceof Error
-          ? err.message
-          : "เกิดข้อผิดพลาดในการเบิกอุปกรณ์"
+      await checkoutAsset(asset.id, firebaseUser.uid, ctx.bookingId);
+      setActionSuccess(
+        ctx.dueAt
+          ? `ยืม "${asset.name}" สำเร็จ กำหนดคืนภายใน ${formatTime(ctx.dueAt)} น.${
+              ctx.reason === "room_booking" ? " (ตามเวลาการใช้ห้อง)" : ""
+            }`
+          : `ยืม "${asset.name}" สำเร็จ (เจ้าหน้าที่/อาจารย์ ไม่มีกำหนดคืน)`
       );
+      updateAsset({ ...asset, status: "in_use", currentHolderId: firebaseUser.uid, currentBookingId: ctx.bookingId });
+    } catch (err) {
+      setActionError(assetActionErrorMessage(err, "เกิดข้อผิดพลาดในการยืมอุปกรณ์"));
     } finally {
       setActionLoading(false);
     }
@@ -167,17 +211,15 @@ function ScanPageContent() {
         currentBookingId: null,
       });
     } catch (err) {
-      setActionError(
-        err instanceof AssetActionError || err instanceof Error
-          ? err.message
-          : "เกิดข้อผิดพลาดในการคืนอุปกรณ์"
-      );
+      setActionError(assetActionErrorMessage(err, "เกิดข้อผิดพลาดในการคืนอุปกรณ์"));
     } finally {
       setActionLoading(false);
     }
   }
 
   const isMyHold = asset?.currentHolderId === firebaseUser?.uid;
+  const canReturn = isMyHold || isStaff;
+  const isOverdue = loan?.overdue ?? false;
 
   return (
     <AppShell>
@@ -239,24 +281,48 @@ function ScanPageContent() {
               </p>
             )}
             {actionError && (
-              <p className="rounded-xl border border-danger/30 bg-danger/10 p-3 text-sm text-danger">
-                {actionError}
-              </p>
+              <div className="flex flex-col gap-2 rounded-xl border border-danger/30 bg-danger/10 p-3 text-sm text-danger">
+                <p>{actionError}</p>
+                {needsCheckIn && (
+                  <div className="flex flex-wrap gap-3">
+                    <Link href="/access-log" className="underline">
+                      สแกนเข้าห้อง
+                    </Link>
+                    <Link href="/bookings/new" className="underline">
+                      จองห้อง
+                    </Link>
+                  </div>
+                )}
+              </div>
             )}
 
             {!actionSuccess && asset.status === "available" && (
               <Button onClick={handleCheckout} disabled={actionLoading}>
-                {actionLoading ? "กำลังเบิก..." : "เบิกอุปกรณ์นี้"}
+                {actionLoading ? "กำลังตรวจสอบ..." : "ยืมอุปกรณ์นี้"}
               </Button>
             )}
 
             {!actionSuccess && asset.status === "in_use" && (
+              <p className={`text-sm ${isOverdue ? "text-danger" : "text-muted"}`}>
+                {isMyHold ? "คุณยืมอยู่" : `ยืมโดย ${loan?.holderName ?? "..."}`}
+                {loan?.dueAt
+                  ? ` · กำหนดคืน ${formatTime(loan.dueAt)} น.${isOverdue ? " (เลยกำหนดแล้ว)" : ""}`
+                  : loan
+                    ? " · ไม่มีกำหนดคืน"
+                    : ""}
+              </p>
+            )}
+
+            {!actionSuccess && asset.status === "in_use" && !canReturn && (
+              <p className="rounded-xl border border-warning/30 bg-warning/10 p-3 text-sm text-warning">
+                อุปกรณ์นี้ถูกยืมโดยผู้อื่น คืนได้เฉพาะผู้ยืม หรือให้เจ้าหน้าที่/อาจารย์สแกนรับคืนแทน
+              </p>
+            )}
+
+            {!actionSuccess && asset.status === "in_use" && canReturn && (
               <div className="flex flex-col gap-4">
                 {!isMyHold && (
-                  <p className="text-xs text-warning">
-                    หมายเหตุ: อุปกรณ์นี้ถูกเบิกโดยผู้ใช้อื่น หากคุณเป็นผู้คืนแทน
-                    (เช่น เจ้าหน้าที่) สามารถดำเนินการคืนต่อได้
-                  </p>
+                  <p className="text-xs text-warning">คุณกำลังรับคืนแทนผู้ยืม (สิทธิ์เจ้าหน้าที่/อาจารย์)</p>
                 )}
                 <Label>
                   หมายเหตุสภาพอุปกรณ์ (ถ้ามี)
@@ -284,7 +350,7 @@ function ScanPageContent() {
 
             {!actionSuccess && asset.status !== "available" && asset.status !== "in_use" && (
               <p className="text-sm text-muted">
-                อุปกรณ์นี้อยู่ในสถานะ {STATUS_LABEL[asset.status]} ไม่สามารถเบิก/คืนได้จากหน้านี้
+                อุปกรณ์นี้อยู่ในสถานะ {STATUS_LABEL[asset.status]} ไม่สามารถยืม/คืนได้ ติดต่อเจ้าหน้าที่
               </p>
             )}
 

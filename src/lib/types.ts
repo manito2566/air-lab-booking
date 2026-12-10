@@ -60,7 +60,8 @@ export interface AssetTransaction {
   id: string;
   assetId: string;
   userId: string;
-  bookingId: string;
+  /** null when staff/instructor borrowed without a booking. */
+  bookingId: string | null;
   action: AssetTransactionAction;
   timestamp: string;
   conditionNote?: string;

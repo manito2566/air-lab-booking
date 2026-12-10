@@ -9,6 +9,7 @@ import {
   where,
   type Unsubscribe,
 } from "firebase/firestore";
+import { FirebaseError } from "firebase/app";
 import { db } from "@/lib/firebase/client";
 import type { Asset, AssetTransaction, Booking } from "@/lib/types";
 
@@ -76,24 +77,102 @@ export async function getAssetByQrCode(qrValue: string): Promise<Asset | null> {
   return toAsset(docSnap.id, docSnap.data());
 }
 
+/** Borrowing may start this long before a booking begins. */
+const BORROW_EARLY_MINUTES = 15;
+
+function isActiveBooking(b: Pick<Booking, "start" | "end">, now: number): boolean {
+  return Date.parse(b.start) - BORROW_EARLY_MINUTES * 60 * 1000 <= now && now <= Date.parse(b.end);
+}
+
+/** Why a user may borrow right now, and which booking the loan is tied to. */
+export interface BorrowContext {
+  /** The loan is due when this booking ends; null = staff loan with no due time. */
+  bookingId: string | null;
+  dueAt: string | null;
+  reason: "own_booking" | "room_booking" | "staff";
+}
+
 /**
- * Finds a booking belonging to `userId` that is approved and currently
- * active (now is within start/end). Queries the shared `bookings`
- * collection directly — this module does not depend on the bookings
- * module being built in parallel.
+ * Decides whether `userId` may borrow equipment now:
+ *  1. they own an approved booking that is running now, or
+ *  2. they scanned into a room (today, not yet out) that has an approved
+ *     booking running now — e.g. a student in an instructor's class, where
+ *     the booking is in the instructor's name, or
+ *  3. they are staff/instructor (no booking needed, no due time).
+ * Returns null if none applies.
  */
-export async function findActiveBookingForUser(userId: string): Promise<Booking | null> {
-  const nowIso = new Date().toISOString();
-  const q = query(
-    collection(db, BOOKINGS_COLLECTION),
-    where("userId", "==", userId),
-    where("status", "==", "approved")
+export async function findBorrowContext(userId: string, isStaff: boolean): Promise<BorrowContext | null> {
+  const now = Date.now();
+
+  const ownSnap = await getDocs(
+    query(collection(db, BOOKINGS_COLLECTION), where("userId", "==", userId), where("status", "==", "approved"))
   );
-  const snap = await getDocs(q);
-  const active = snap.docs
+  const own = ownSnap.docs
     .map((d) => ({ id: d.id, ...d.data() }) as Booking)
-    .filter((b) => b.start <= nowIso && nowIso <= b.end);
-  return active[0] ?? null;
+    .find((b) => isActiveBooking(b, now));
+  if (own) return { bookingId: own.id, dueAt: own.end, reason: "own_booking" };
+
+  // Rooms the user is currently checked into (latest scan today is "in").
+  // Uses the (userId, timestamp) index from firestore.indexes.json.
+  const midnight = new Date();
+  midnight.setHours(0, 0, 0, 0);
+  const logsSnap = await getDocs(
+    query(
+      collection(db, "accessLogs"),
+      where("userId", "==", userId),
+      where("timestamp", ">=", midnight.toISOString())
+    )
+  );
+  const latestByRoom = new Map<string, { action: string; timestamp: string }>();
+  for (const d of logsSnap.docs) {
+    const log = d.data() as { roomId: string; action: string; timestamp: string };
+    const prev = latestByRoom.get(log.roomId);
+    if (!prev || log.timestamp > prev.timestamp) latestByRoom.set(log.roomId, log);
+  }
+  const roomsIn = Array.from(latestByRoom.entries())
+    .filter(([, log]) => log.action === "in")
+    .map(([roomId]) => roomId);
+  for (const roomId of roomsIn) {
+    const roomSnap = await getDocs(
+      query(collection(db, BOOKINGS_COLLECTION), where("roomId", "==", roomId), where("status", "==", "approved"))
+    );
+    const running = roomSnap.docs
+      .map((d) => ({ id: d.id, ...d.data() }) as Booking)
+      .find((b) => isActiveBooking(b, now));
+    if (running) return { bookingId: running.id, dueAt: running.end, reason: "room_booking" };
+  }
+
+  if (isStaff) return { bookingId: null, dueAt: null, reason: "staff" };
+  return null;
+}
+
+/** End time of each booking, keyed by id (missing bookings are left out). */
+export async function getBookingEnds(bookingIds: string[]): Promise<Record<string, string>> {
+  const unique = Array.from(new Set(bookingIds.filter(Boolean)));
+  const entries = await Promise.all(
+    unique.map(async (id) => {
+      try {
+        const snap = await getDoc(doc(db, BOOKINGS_COLLECTION, id));
+        const end = snap.data()?.end;
+        return typeof end === "string" ? ([id, end] as const) : null;
+      } catch {
+        return null;
+      }
+    })
+  );
+  return Object.fromEntries(entries.filter((e): e is readonly [string, string] => e !== null));
+}
+
+/** Thai message for errors from the borrow/return actions. */
+export function assetActionErrorMessage(err: unknown, fallback: string): string {
+  if (err instanceof AssetActionError) return err.message;
+  if (err instanceof FirebaseError && err.code === "permission-denied") {
+    return "ไม่มีสิทธิ์ทำรายการนี้ (คืนได้เฉพาะผู้ยืม หรือเจ้าหน้าที่/อาจารย์)";
+  }
+  if (err instanceof FirebaseError && err.code === "unavailable") {
+    return "เชื่อมต่ออินเทอร์เน็ตไม่ได้ ลองใหม่อีกครั้ง";
+  }
+  return fallback;
 }
 
 /** Best-effort lookup of a few users' display names, keyed by uid. */
@@ -124,7 +203,7 @@ export class AssetActionError extends Error {}
 export async function checkoutAsset(
   assetId: string,
   userId: string,
-  bookingId: string
+  bookingId: string | null
 ): Promise<void> {
   const assetRef = doc(db, ASSETS_COLLECTION, assetId);
   const txRef = doc(collection(db, TRANSACTIONS_COLLECTION));
@@ -182,10 +261,7 @@ export async function checkinAsset(
     if (asset.status !== "in_use") {
       throw new AssetActionError("อุปกรณ์นี้ไม่ได้อยู่ในสถานะเบิกใช้งานอยู่");
     }
-    const bookingId = asset.currentBookingId;
-    if (!bookingId) {
-      throw new AssetActionError("ไม่พบข้อมูลการจองที่ผูกกับอุปกรณ์นี้");
-    }
+    const bookingId = asset.currentBookingId ?? null;
 
     const timestamp = new Date().toISOString();
     tx.update(assetRef, {
