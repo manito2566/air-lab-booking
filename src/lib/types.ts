@@ -65,6 +65,10 @@ export interface AssetTransaction {
   action: AssetTransactionAction;
   timestamp: string;
   conditionNote?: string;
+  /** checkin only: who was using it (differs from userId when staff finished on their behalf). */
+  holderId?: string | null;
+  /** checkin only: sent to repair. */
+  isDamaged?: boolean;
 }
 
 export type AccessLogAction = "in" | "out";

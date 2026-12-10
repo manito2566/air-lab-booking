@@ -11,6 +11,7 @@ import {
 import {
   isApproverLineUser,
   lineChannelAccessToken,
+  getApproverLineUserIds,
   lineChannelSecret,
   NOT_APPROVER_TEXT,
   openUrl,
@@ -30,6 +31,7 @@ const db = getFirestore();
 export { linkLineAccount } from "./lineLink";
 export { setupLineRichMenus, syncLineRichMenu } from "./richMenu";
 export { onAccessLogCreated, remindCheckout } from "./accessLog";
+export { onAssetTransactionCreated } from "./assetNotify";
 
 // ---------------------------------------------------------------------------
 // Shared, minimal mirrors of src/lib/types.ts. Kept local (not imported from
@@ -76,6 +78,8 @@ interface AssetDoc {
   currentHolderId?: string | null;
   currentBookingId?: string | null;
   lastOverdueNotifiedAt?: string | null;
+  /** Loan (holder|booking) staff were last alerted about, so they hear once per loan. */
+  staffOverdueNotifiedFor?: string | null;
 }
 
 const ROOM_LABEL_FALLBACK = "ห้องปฏิบัติการ";
@@ -297,6 +301,7 @@ export const checkOverdueAssets = onSchedule(
   async () => {
     const now = Date.now();
     const assetsSnap = await db.collection("assets").where("status", "==", "in_use").get();
+    const newlyOverdue: { assetId: string; name: string; holderId: string; end: string; loanKey: string }[] = [];
 
     for (const assetDoc of assetsSnap.docs) {
       const asset = assetDoc.data() as AssetDoc;
@@ -308,6 +313,17 @@ export const checkOverdueAssets = onSchedule(
 
       const overdueMs = now - new Date(booking.end).getTime();
       if (overdueMs <= OVERDUE_GRACE_MINUTES * 60 * 1000) continue;
+
+      const loanKey = `${asset.currentHolderId}|${asset.currentBookingId}`;
+      if (asset.staffOverdueNotifiedFor !== loanKey) {
+        newlyOverdue.push({
+          assetId: assetDoc.id,
+          name: asset.name,
+          holderId: asset.currentHolderId,
+          end: booking.end,
+          loanKey,
+        });
+      }
 
       if (asset.lastOverdueNotifiedAt) {
         const sinceLastMs = now - new Date(asset.lastOverdueNotifiedAt).getTime();
@@ -365,8 +381,79 @@ export const checkOverdueAssets = onSchedule(
 
       await assetDoc.ref.update({ lastOverdueNotifiedAt: new Date().toISOString() });
     }
+
+    if (newlyOverdue.length > 0) {
+      await notifyStaffOverdue(newlyOverdue);
+      await Promise.all(
+        newlyOverdue.map((o) =>
+          db.collection("assets").doc(o.assetId).update({ staffOverdueNotifiedFor: o.loanKey }),
+        ),
+      );
+    }
   },
 );
+
+/**
+ * One summary push to every staff/instructor with LINE, listing equipment
+ * that just went over time (each loan is reported once; the user keeps
+ * getting their own hourly reminder).
+ */
+async function notifyStaffOverdue(items: { name: string; holderId: string; end: string }[]): Promise<void> {
+  const approverIds = await getApproverLineUserIds();
+  if (approverIds.length === 0) return;
+
+  const names = await Promise.all(items.map((i) => getUserName(i.holderId)));
+  const shown = items.slice(0, 15);
+  const rows: Record<string, unknown>[] = shown.map((item, idx) => ({
+    type: "box",
+    layout: "vertical",
+    margin: idx ? "md" : "none",
+    contents: [
+      { type: "text", text: item.name, weight: "bold", size: "sm", wrap: true },
+      {
+        type: "text",
+        text: `${names[idx]} · ใช้ได้ถึง ${formatThaiDateTime(item.end)}`,
+        size: "xs",
+        color: "#B91C1C",
+        wrap: true,
+      },
+    ],
+  }));
+  if (items.length > shown.length) {
+    rows.push({
+      type: "box",
+      layout: "vertical",
+      margin: "md",
+      contents: [{ type: "text", text: `และอีก ${items.length - shown.length} ชิ้น`, size: "xs", color: "#777777", wrap: true }],
+    });
+  }
+
+  await pushLineMessageToMany(approverIds, {
+    type: "flex",
+    altText: `⏰ อุปกรณ์ใช้งานเกินเวลา ${items.length} ชิ้น`,
+    contents: {
+      type: "bubble",
+      header: {
+        type: "box",
+        layout: "vertical",
+        contents: [{ type: "text", text: `⏰ อุปกรณ์ใช้งานเกินเวลา · ${items.length} ชิ้น`, weight: "bold" }],
+      },
+      body: { type: "box", layout: "vertical", contents: rows },
+      footer: {
+        type: "box",
+        layout: "vertical",
+        contents: [
+          {
+            type: "button",
+            style: "secondary",
+            height: "sm",
+            action: { type: "uri", label: "ดูอุปกรณ์ที่ใช้อยู่", uri: openUrl("/admin/assets") },
+          },
+        ],
+      },
+    },
+  });
+}
 
 // ---------------------------------------------------------------------------
 // 4. LINE webhook:

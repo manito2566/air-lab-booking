@@ -12,11 +12,20 @@ import { Card } from "@/components/ui/Card";
 import { useAuth } from "@/contexts/AuthContext";
 import { logEntry, subscribeMyTodayAccessLogs, subscribeRooms } from "@/lib/access-log/api";
 import { extractRoomId } from "@/lib/access-log/qr";
+import { finishAssets, listMyInUseAssets } from "@/lib/assets/api";
 import { qrLinkParam } from "@/lib/qr-link";
-import type { AccessLog, AccessLogAction, Room } from "@/lib/types";
+import type { AccessLog, AccessLogAction, Asset, Room } from "@/lib/types";
 
 function formatTime(iso: string): string {
   return new Date(iso).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" });
+}
+
+/** Equipment still marked in use when the user scanned out. */
+interface Leftover {
+  assets: Asset[];
+  finishing: boolean;
+  /** null until "finish all" ran; then the names that failed (empty = all done). */
+  failed: string[] | null;
 }
 
 interface LogResult {
@@ -46,6 +55,7 @@ function AccessLogContent() {
   const [submitting, setSubmitting] = useState<AccessLogAction | null>(null);
   const [result, setResult] = useState<LogResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [leftover, setLeftover] = useState<Leftover | null>(null);
 
   useEffect(() => subscribeRooms(setRooms), []);
 
@@ -75,6 +85,7 @@ function AccessLogContent() {
   function chooseRoom(id: string | null) {
     setOverride({ roomId: id });
     setResult(null);
+    setLeftover(null);
     setError(null);
     setScanError(null);
     router.replace(id ? `/access-log?room=${encodeURIComponent(id)}` : "/access-log");
@@ -103,15 +114,32 @@ function AccessLogContent() {
     setSubmitting(action);
     setError(null);
     setResult(null);
+    setLeftover(null);
     try {
       const { matchedBooking } = await logEntry(userId, roomId, action);
       setResult({ roomId, action, matchedBooking, at: new Date().toISOString() });
+      if (action === "out") {
+        // Equipment stays in the lab, so leaving with something still marked
+        // "in use" almost always means the user forgot to finish it.
+        listMyInUseAssets(userId)
+          .then((assets) => {
+            if (assets.length > 0) setLeftover({ assets, finishing: false, failed: null });
+          })
+          .catch((err) => console.error("listMyInUseAssets", err));
+      }
     } catch (err) {
       console.error("logEntry", err);
       setError("บันทึกไม่สำเร็จ กรุณาลองใหม่อีกครั้ง");
     } finally {
       setSubmitting(null);
     }
+  }
+
+  async function finishAll() {
+    if (!userId || !leftover) return;
+    setLeftover({ ...leftover, finishing: true });
+    const failed = await finishAssets(leftover.assets, userId);
+    setLeftover({ assets: leftover.assets, finishing: false, failed });
   }
 
   return (
@@ -270,10 +298,43 @@ function AccessLogContent() {
                 )}
               </div>
             )}
-            {result.action === "out" && (
-              <p className="text-xs text-muted">ถ้ายังใช้อุปกรณ์อยู่ อย่าลืมกด &quot;ใช้งานเสร็จแล้ว&quot; ที่เมนู &quot;ใช้งานอุปกรณ์&quot;</p>
-            )}
           </div>
+        </Card>
+      )}
+
+      {leftover && result?.action === "out" && result.roomId === roomId && (
+        <Card
+          className={
+            leftover.failed?.length === 0
+              ? "flex flex-col gap-3 border-success/30 bg-success/5"
+              : "flex flex-col gap-3 border-warning/30 bg-warning/5"
+          }
+        >
+          {leftover.failed?.length === 0 ? (
+            <p className="text-sm font-medium text-success">
+              บันทึกใช้งานเสร็จแล้วทั้งหมด {leftover.assets.length} ชิ้น ✅
+            </p>
+          ) : (
+            <>
+              <p className="text-sm font-medium text-foreground">
+                คุณยังมีอุปกรณ์ที่กำลังใช้งานอยู่ {leftover.assets.length} ชิ้น
+              </p>
+              <ul className="list-disc pl-5 text-sm text-foreground">
+                {leftover.assets.map((a) => (
+                  <li key={a.id}>{a.name}</li>
+                ))}
+              </ul>
+              {leftover.failed && leftover.failed.length > 0 && (
+                <p className="text-sm text-danger">
+                  บันทึกไม่สำเร็จ: {leftover.failed.join(", ")} ลองอีกครั้ง หรือสแกน QR ที่อุปกรณ์
+                </p>
+              )}
+              <Button className="py-3!" disabled={leftover.finishing} onClick={finishAll}>
+                {leftover.finishing ? "กำลังบันทึก..." : "ใช้งานเสร็จทั้งหมด"}
+              </Button>
+              <p className="text-xs text-muted">ถ้ามีเพื่อนจะใช้ต่อ ให้กดใช้งานเสร็จก่อน แล้วให้เพื่อนสแกน QR ที่อุปกรณ์เพื่อขอใช้งานต่อ</p>
+            </>
+          )}
         </Card>
       )}
     </div>

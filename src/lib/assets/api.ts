@@ -275,8 +275,32 @@ export async function checkinAsset(
       bookingId,
       action: "checkin",
       timestamp,
+      holderId: asset.currentHolderId,
+      isDamaged: Boolean(isDamaged),
       ...(conditionNote ? { conditionNote } : {}),
     };
     tx.set(txRef, transaction);
   });
+}
+
+/** Equipment `userId` is currently marked as using. */
+export async function listMyInUseAssets(userId: string): Promise<Asset[]> {
+  const snap = await getDocs(query(collection(db, ASSETS_COLLECTION), where("currentHolderId", "==", userId)));
+  return snap.docs.map((d) => toAsset(d.id, d.data())).filter((a) => a.status === "in_use");
+}
+
+/**
+ * Marks every given asset as finished by `userId` (one transaction each, so
+ * one failure doesn't block the rest). Returns the names that failed.
+ */
+export async function finishAssets(assets: Asset[], userId: string): Promise<string[]> {
+  const failed: string[] = [];
+  for (const asset of assets) {
+    try {
+      await checkinAsset(asset.id, userId);
+    } catch {
+      failed.push(asset.name);
+    }
+  }
+  return failed;
 }
